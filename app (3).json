@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#6A1B9A",
+        "foregroundImage": "./assets/icon.png"
+      },
+      "package": "it.pagapegno.app",
+      "versionCode": 1
+    },
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "it.pagapegno.app",
+      "supportsTablet": true
+    },
+    "name": "Paga Pegno!",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Paga Pegno! usa le tue foto solo per la foto profilo del giocatore, salvata sul telefono."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Paga Pegno! usa la fotocamera solo se scegli tu di registrare il video obbligo per TikTok. Mai obbligatorio.",
+          "microphonePermission": "Paga Pegno! usa il microfono solo se scegli tu: video obbligo oppure dado che ascolta la conversazione col consenso di tutti. Nessuna registrazione salvata. Mai obbligatorio.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Paga Pegno! usa il microfono solo col consenso di tutti, perché il dado ascolti la conversazione e commenti ogni tanto con calma. Spia rossa sempre visibile, spegnimento immediato, nessuna registrazione salvata. Mai obbligatorio.",
+          "speechRecognitionPermission": "Paga Pegno! trasforma le parole in testo solo nel momento, col consenso di tutti, per far commentare il dado. Nessuna parola salvata."
+        }
+      ]
+    ],
+    "slug": "paga-pegno",
+    "splash": {
+      "backgroundColor": "#6A1B9A",
+      "image": "./assets/icon.png",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "light",
+    "version": "0.1.0"
+  }
+}
