@@ -11,16 +11,25 @@ jobs:
     steps:
       - name: Scarica il codice
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Usa i file nuovi
         run: |
-          for f in "App ("*.tsx; do [ -e "$f" ] && cp -f "$f" App.tsx; done
-          for f in "app ("*.json; do [ -e "$f" ] && cp -f "$f" app.json; done
-          for f in "package ("*.json "Pacchetto ("*.json; do [ -e "$f" ] && cp -f "$f" package.json; done
-          for f in "package-lock ("*.json "blocco pacchetti ("*.json; do [ -e "$f" ] && cp -f "$f" package-lock.json; done
+          pick_latest() {
+            dest="$1"; shift
+            latest=$(git log --diff-filter=AM --name-only --pretty=format: -- "$@" | grep -v '^$' | head -n 1)
+            if [ -n "$latest" ] && [ -e "$latest" ]; then
+              if [ "$latest" != "$dest" ]; then cp -f "$latest" "$dest"; fi
+              echo "$dest <- $latest"
+            fi
+          }
+          pick_latest App.tsx 'App.tsx' 'App (*.tsx'
+          pick_latest app.json 'app.json' 'app (*.json'
+          pick_latest package.json 'package.json' 'package (*.json' 'Pacchetto*.json'
+          pick_latest package-lock.json 'package-lock.json' 'package-lock (*.json' 'blocco pacchetti*.json'
           mkdir -p assets
-          latest_icon=$(ls -v icona*.png icon*.png 2>/dev/null | tail -n 1)
-          if [ -n "$latest_icon" ]; then cp -f "$latest_icon" assets/icon.png; echo "Icona usata: $latest_icon"; fi
+          pick_latest assets/icon.png 'assets/icon.png' 'icon*.png' 'icona*.png'
           ls -la
           ls -la assets
           cat package.json
