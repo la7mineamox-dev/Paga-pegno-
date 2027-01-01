@@ -140,6 +140,9 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.1 — sorprese dal vivo Family/Serata, coda offline,
+// salvataggi locali/cloud anteprima, segnalazioni, analytics locali.
+// Realtime WebSocket preparato: nessun finto collegato senza server.
 // Versione 0.3.9 — correzione sblocco creatore: Math.imul
 // (la moltiplicazione normale perdeva precisione e il codice
 // giusto veniva rifiutato). Codice semplice di 4 numeri.
@@ -216,7 +219,7 @@ type Screen =
   | 'coppia' | 'ruota-premi' | 'sfida-1vs1' | 'compleanno' | 'bambini' | 'profilo'
   | 'bar' | 'locali' | 'viaggio' | 'cervello' | 'impostazioni' | 'personalizza'
   | 'serata' | 'sfide' | 'social' | 'premi' | 'modalita' | 'negozio'
-  | 'pre-partita' | 'partita' | 'riepilogo';
+  | 'pre-partita' | 'partita' | 'riepilogo' | 'sistema';
 
 // --- Navigazione 0.3.1: titoli e Indietro coerenti ovunque ---
 // Ogni schermata extra appartiene a UNA sezione (Serata, Sfide,
@@ -246,6 +249,7 @@ const TITOLI_SCHERMATA: Record<Screen, string> = {
   'ruota-premi': 'Ruota premi', medaglie: 'Medaglie', premium: 'Premium',
   modalita: 'Scegli modalità', negozio: 'Negozio',
   'pre-partita': 'Prima di giocare', partita: 'Partita', riepilogo: 'Riepilogo',
+  sistema: 'Salvataggi e rete',
 };
 const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   casa: 'casa', giochi: 'casa', personalizza: 'casa', classifica: 'casa',
@@ -266,7 +270,7 @@ const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   account: 'social',
   'ruota-premi': 'premi', medaglie: 'premi', premium: 'premi',
   modalita: 'casa', negozio: 'casa',
-  'pre-partita': 'modalita', partita: 'modalita', riepilogo: 'casa',
+  'pre-partita': 'modalita', partita: 'modalita', riepilogo: 'casa', sistema: 'social',
 };
 type VoceMenu = { screen: Screen; emoji: string; nome: string; descrizione: string };
 type SezioneMenu = { id: Screen; emoji: string; nome: string; descrizione: string; voci: VoceMenu[] };
@@ -315,6 +319,7 @@ const SEZIONI_MENU: SezioneMenu[] = [
       { screen: 'video', emoji: '🎵', nome: 'Video TikTok', descrizione: 'Solo se vuoi. Mai obbligatorio' },
       { screen: 'profilo', emoji: '🪪', nome: 'Profilo', descrizione: 'Foto, bio, città, medaglie' },
       { screen: 'account', emoji: '👤', nome: 'Account', descrizione: 'Facebook, Instagram, TikTok o email' },
+      { screen: 'sistema', emoji: '☁️', nome: 'Salvataggi e rete', descrizione: 'Offline, cloud, segnalazioni' },
     ],
   },
   {
@@ -396,6 +401,65 @@ type PenalitaStato = {
   testo: string; secondi: number; fase: 'attesa' | 'riscatto';
   sfidaLampo: string;
 };
+
+// --- 0.4.1 Sorprese, offline, cloud, sicurezza, analytics ---
+type FrequenzaSorprese = 'rara' | 'normale' | 'spesso';
+type Sorpresa = { id: string; emoji: string; titolo: string; testo: string; family: boolean };
+const SORPRESE_FAMILY: Omit<Sorpresa, 'id' | 'family'>[] = [
+  { emoji: '🥤', titolo: 'Brindisi con acqua!', testo: 'Tutti alzano il bicchiere d’acqua e dicono insieme: alla salute!' },
+  { emoji: '👏', titolo: 'Applauso di gruppo', testo: '10 secondi di applauso per chi ha appena giocato.' },
+  { emoji: '🐶', titolo: 'Animali insieme', testo: 'Tutti imitano lo stesso animale per 5 secondi.' },
+  { emoji: '💛', titolo: 'Complimento lampo', testo: 'Ognuno dice una cosa bella al vicino. Chi vuole passa.' },
+  { emoji: '🕺', titolo: 'Balletto seduti', testo: '20 secondi di balletto da seduti, tutti insieme.' },
+  { emoji: '😂', titolo: 'Faccia buffa', testo: 'Tutti fanno la faccia più buffa: foto solo se tutti vogliono.' },
+];
+const SORPRESE_SERATA: Omit<Sorpresa, 'id' | 'family'>[] = [
+  { emoji: '🥤', titolo: 'Brindisi con acqua!', testo: 'Brindisi improvvisato solo con acqua. Nessuno deve bere alcol.' },
+  { emoji: '👑', titolo: 'Penitenza di gruppo', testo: 'Tutti fanno una posa da re e regine per 10 secondi. Passa sempre.' },
+  { emoji: '🎤', titolo: 'Coro lampo', testo: 'Il gruppo canta insieme il ritornello che conosce meglio.' },
+  { emoji: '🤫', titolo: 'Segreto gentile', testo: 'Uno racconta una cosa buffa successa a lui. Chi vuole passa.' },
+  { emoji: '💃', titolo: 'Ballo di gruppo', testo: '30 secondi di ballo insieme, anche da seduti.' },
+  { emoji: '🏆', titolo: 'Titolo comico', testo: 'Il gruppo inventa un titolo comico per il giocatore di turno.' },
+];
+type AzioneCoda = { id: string; tipo: string; dettaglio: string; time: number };
+type Segnalazione = { id: string; tipo: string; nome: string; testo: string; time: number; stato: string };
+type AnalyticsLocali = { modalita: Record<string, number>; eventi: number; bug: number; sorprese: number; segnalazioni: number };
+const ANALYTICS_VUOTI: AnalyticsLocali = { modalita: {}, eventi: 0, bug: 0, sorprese: 0, segnalazioni: 0 };
+const PACCHETTI_FREEMIUM = [
+  { id: 'sfide-extra', emoji: '🎉', nome: 'Sfide extra Serata', prezzo: '1,99 €', sotto: '100 sorprese e obblighi nuovi' },
+  { id: 'family-extra', emoji: '🧸', nome: 'Pacchetto Family', prezzo: '1,99 €', sotto: 'Giochi dolci per tutta la famiglia' },
+  { id: 'no-ads', emoji: '🚫', nome: 'Niente pubblicità', prezzo: '2,99 €/mese', sotto: 'Premium: 3 giorni gratis' },
+  { id: 'mega', emoji: '💎', nome: 'Mega pacchetto', prezzo: '4,99 €', sotto: 'Sfide, dadi, sfondi e dorsi speciali' },
+];
+// Codice backup senza librerie: JSON -> base64 UTF-8 sicuro.
+function codificaBackup(testo: string): string {
+  const bytes = unescape(encodeURIComponent(testo));
+  const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes.charCodeAt(i); const b = i + 1 < bytes.length ? bytes.charCodeAt(i + 1) : 0;
+    const c = i + 2 < bytes.length ? bytes.charCodeAt(i + 2) : 0;
+    out += alfabeto[a >> 2] + alfabeto[((a & 3) << 4) | (b >> 4)]
+      + (i + 1 < bytes.length ? alfabeto[((b & 15) << 2) | (c >> 6)] : '=')
+      + (i + 2 < bytes.length ? alfabeto[c & 63] : '=');
+  }
+  return out;
+}
+function decodificaBackup(codice: string): string {
+  const pulito = codice.replace(/[^A-Za-z0-9+/=]/g, '');
+  const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let bytes = '';
+  for (let i = 0; i < pulito.length; i += 4) {
+    const a = alfabeto.indexOf(pulito[i]); const b = alfabeto.indexOf(pulito[i + 1] || 'A');
+    const c = pulito[i + 2] === '=' ? -1 : alfabeto.indexOf(pulito[i + 2] || 'A');
+    const d = pulito[i + 3] === '=' ? -1 : alfabeto.indexOf(pulito[i + 3] || 'A');
+    if (a < 0 || b < 0) throw new Error('codice');
+    bytes += String.fromCharCode((a << 2) | (b >> 4));
+    if (c >= 0) bytes += String.fromCharCode(((b & 15) << 4) | (c >> 2));
+    if (d >= 0) bytes += String.fromCharCode(((c & 3) << 6) | d);
+  }
+  return decodeURIComponent(escape(bytes));
+}
 
 // Chat di partita (un telefono): storico della serata salvato sul telefono.
 type ChatMessage = {
@@ -522,7 +586,7 @@ const PAROLE_CATTIVE = [
   'fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bullshit',
   'bitch', 'bastard', 'asshole', 'dickhead', 'pussy', 'whore',
   'slut', 'nigger', 'nigga', 'faggot', 'retard', 'retarded',
-  'cunt', 'wanker', 'prick', 'douchebag', 'son of a bitch',
+  'cunt', 'wanker', 'prick', 'douchebag', 'son of a bitch', 'ammazzati', 'ucciditi', 'suicidati', 'schifoso', 'schifosa', 'odio tutti',
 ];
 // Parole leggere: prese solo col filtro forte / bambini (massimo).
 const PAROLE_CATTIVE_LEGGERE = [
@@ -595,10 +659,18 @@ function analizzaTestoChat(
 }
 // Obblighi creati dai giocatori: filtro rafforzato (forte, anche le
 // parole leggere e i trucchi con separatori) + blocco parole alcol.
+const FRASI_OBBLIGO_VIETATE = [
+  'uccidi', 'suicid', 'droga', 'cocaina', 'eroina', 'sesso', 'nudo', 'nuda',
+  'spogli', 'foto intima', 'indirizzo di casa', 'numero di telefono',
+  'password', 'carta di credito', 'rubare', 'ruba ', 'picchia', 'minaccia',
+  'dare fuoco', 'fai male', 'ferisci', 'bacia', 'tocca il corpo',
+];
 function testoObbligoVietato(testo: string): string {
   const esito = analizzaTestoChat(testo, 'forte');
   if (esito.trovata) return esito.parola;
-  const pulito = normalizzaPerFiltro(testo);
+  const pulito = normalizzaPerFiltro(testo).replace(/[^a-z ]+/g, ' ');
+  const frase = FRASI_OBBLIGO_VIETATE.find((w) => pulito.includes(w));
+  if (frase) return frase;
   return PAROLE_ALCOL.find((w) => regexParolaCattiva(w).test(pulito)) || '';
 }
 function chiaveGiorno(ms: number) {
@@ -1451,7 +1523,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.4.1';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2173,6 +2245,21 @@ export default function App() {
   const [partita, setPartita] = useState<PartitaStato | null>(null);
   const [penalita, setPenalita] = useState<PenalitaStato | null>(null);
   const [penalitaMostra, setPenalitaMostra] = useState(false);
+  // 0.4.1: sorprese, offline/coda, realtime/cloud anteprima, sicurezza.
+  const [sorpreseAttive, setSorpreseAttive] = useState(true);
+  const [frequenzaSorprese, setFrequenzaSorprese] = useState<FrequenzaSorprese>('normale');
+  const [sorpresa, setSorpresa] = useState<Sorpresa | null>(null);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [codaSync, setCodaSync] = useState<AzioneCoda[]>([]);
+  const [syncStato, setSyncStato] = useState('Locale: progressi salvati sul telefono.');
+  const [realtimeAttivo, setRealtimeAttivo] = useState(false);
+  const [cloudAttivo, setCloudAttivo] = useState(false);
+  const [realtimeStato, setRealtimeStato] = useState('Spento: nessuna connessione finta.');
+  const realtimeRef = useRef<any>(null);
+  const [backupCodice, setBackupCodice] = useState('');
+  const [importCodice, setImportCodice] = useState('');
+  const [segnalazioni, setSegnalazioni] = useState<Segnalazione[]>([]);
+  const [analytics, setAnalytics] = useState<AnalyticsLocali>(ANALYTICS_VUOTI);
   // Impostazioni tipo telefono: una sola scelta aperta alla volta.
   const [impostazioneAperta, setImpostazioneAperta] = useState<string | null>(null);
   const [classificaTab, setClassificaTab] = useState<'amici' | 'lega' | 'mondiale'>('amici');
@@ -2731,6 +2818,56 @@ export default function App() {
             // Vecchia anteprima accesa: da ora conta come prova di 3 giorni.
             setPremiumTrialStart(Date.now());
           }
+          // 0.4.1: riprendi partita esatta e impostazioni rete/sicurezza.
+          if (data.filtroHome === 'family' || data.filtroHome === 'serata') setFiltroHome(data.filtroHome);
+          if (data.partita && typeof data.partita === 'object'
+            && CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId)) {
+            const rec = (v: any) => {
+              const out: Record<string, number> = {};
+              if (v && typeof v === 'object') Object.entries(v).forEach(([k, n]: [string, any]) => {
+                if (typeof n === 'number' && Number.isFinite(n)) out[k] = Math.max(0, Math.floor(n));
+              });
+              return out;
+            };
+            setPartita({
+              giocoId: data.partita.giocoId,
+              round: Math.min(ROUND_PARTITA, Math.max(1, Math.floor(data.partita.round) || 1)),
+              turnoIdx: Math.max(0, Math.floor(data.partita.turnoIdx) || 0),
+              azioniRound: Math.max(0, Math.floor(data.partita.azioniRound) || 0),
+              punti: rec(data.partita.punti), strisce: rec(data.partita.strisce),
+              strisceMax: rec(data.partita.strisceMax),
+              bonusUsati: data.partita.bonusUsati && typeof data.partita.bonusUsati === 'object'
+                ? data.partita.bonusUsati : {},
+              premiata: data.partita.premiata === true,
+            });
+          }
+          if (typeof data.sorpreseAttive === 'boolean') setSorpreseAttive(data.sorpreseAttive);
+          if (['rara', 'normale', 'spesso'].includes(data.frequenzaSorprese)) setFrequenzaSorprese(data.frequenzaSorprese);
+          if (typeof data.offlineMode === 'boolean') setOfflineMode(data.offlineMode);
+          if (Array.isArray(data.codaSync)) setCodaSync(data.codaSync
+            .filter((a: any) => a && typeof a.tipo === 'string')
+            .map((a: any) => ({ id: String(a.id || Math.random()), tipo: a.tipo.slice(0, 40),
+              dettaglio: String(a.dettaglio || '').slice(0, 120), time: Number(a.time) || 0 })).slice(-100));
+          if (typeof data.realtimeAttivo === 'boolean') setRealtimeAttivo(data.realtimeAttivo);
+          if (typeof data.cloudAttivo === 'boolean') setCloudAttivo(data.cloudAttivo);
+          if (Array.isArray(data.segnalazioni)) setSegnalazioni(data.segnalazioni
+            .filter((x: any) => x && typeof x.nome === 'string')
+            .map((x: any) => ({ id: String(x.id || Math.random()), tipo: String(x.tipo || 'segnalazione').slice(0, 40),
+              nome: x.nome.slice(0, 40), testo: String(x.testo || '').slice(0, 160),
+              time: Number(x.time) || 0, stato: String(x.stato || 'in attesa').slice(0, 40) })).slice(-50));
+          if (data.analytics && typeof data.analytics === 'object') {
+            const modalita: Record<string, number> = {};
+            if (data.analytics.modalita && typeof data.analytics.modalita === 'object') {
+              Object.entries(data.analytics.modalita).forEach(([k, n]: [string, any]) => {
+                if (typeof n === 'number') modalita[k.slice(0, 40)] = Math.max(0, Math.floor(n));
+              });
+            }
+            setAnalytics({ modalita,
+              eventi: Math.max(0, Math.floor(data.analytics.eventi) || 0),
+              bug: Math.max(0, Math.floor(data.analytics.bug) || 0),
+              sorprese: Math.max(0, Math.floor(data.analytics.sorprese) || 0),
+              segnalazioni: Math.max(0, Math.floor(data.analytics.segnalazioni) || 0) });
+          }
         }
       } catch (e) {
         // Salvataggio illeggibile: conservane una copia di backup
@@ -2752,11 +2889,11 @@ export default function App() {
     const timerSalvataggio = setTimeout(() => {
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica }),
+      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
     ).catch(() => {});
     }, 350);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -3306,6 +3443,7 @@ export default function App() {
   // Segnala un giocatore (locale su questo telefono): conta la
   // segnalazione e avvisa l'host. Online vero: segnalazione al server.
   function segnalaGiocatoreChat(chi: Player) {
+    aggiungiSegnalazione('chat', chi.name, 'Segnalato in chat');
     aggiorna(chi.id, { chatReports: (chi.chatReports || 0) + 1 });
     aggiungiNotifica('🚩 Giocatore segnalato in chat',
       `${chi.name} è stato segnalato in chat (${(chi.chatReports || 0) + 1} segnalazioni). L'host può bloccarlo qui sotto.`, 'info');
@@ -5525,6 +5663,9 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     });
     setPenalita(null);
     setPenalitaMostra(false);
+    setSorpresa(null);
+    registraModalita(giocoId);
+    accodaAzione('partita-iniziata', giocoId);
     suono('musica');
     const g = giocoCatalogo(giocoId);
     parla(`Partita a ${g.nome}! Round 1 di ${ROUND_PARTITA}. Tocca a ${players[idx]?.name || 'giocatore'}.`);
@@ -5563,6 +5704,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     setScreen('riepilogo');
   }
   function dopoAzione(p: PartitaStato) {
+    accodaAzione('azione-partita', `${p.giocoId} round ${p.round}`);
     const { p: prossima, fine } = avanzaPartita(p);
     if (fine) { chiudiPartita(prossima); return; }
     setPartita(prossima);
@@ -5664,6 +5806,181 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     suono('fatto');
     dopoAzione(p);
   }
+
+  // --- 0.4.1 funzioni rete/sorprese/sicurezza/analytics ---
+  function registraEvento(campo: 'eventi' | 'bug' | 'sorprese' | 'segnalazioni') {
+    setAnalytics((prev) => ({ ...prev, [campo]: prev[campo] + 1 }));
+  }
+  function registraModalita(giocoId: Screen) {
+    setAnalytics((prev) => ({ ...prev, eventi: prev.eventi + 1,
+      modalita: { ...prev.modalita, [giocoId]: (prev.modalita[giocoId] || 0) + 1 } }));
+  }
+  function accodaAzione(tipo: string, dettaglio: string) {
+    // Ogni azione resta in coda locale finché un vero canale realtime
+    // aperto non la invia. Offline/aereo: mai persa, salvata sul telefono.
+    setCodaSync((prev) => [...prev.slice(-99), {
+      id: `q${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      tipo, dettaglio, time: Date.now(),
+    }]);
+  }
+  function aggiungiSegnalazione(tipo: string, nome: string, testo: string) {
+    setSegnalazioni((prev) => [{ id: `s${Date.now()}`, tipo, nome,
+      testo: analizzaTestoChat(testo, 'massimo').censurato,
+      time: Date.now(), stato: offlineMode ? 'in coda offline' : 'in attesa host' },
+      ...prev].slice(0, 50));
+    registraEvento('segnalazioni');
+    accodaAzione('segnalazione', tipo);
+  }
+  function segnalaObbligo(o: CustomObbligo) {
+    aggiungiSegnalazione('obbligo', o.authorName, o.text);
+    Alert.alert('🚩 Segnalato', 'Obbligo segnalato. L’host può toglierlo dalla lista.');
+  }
+  function mostraSorpresa() {
+    if (!partita || penalita || sorpresa) return;
+    const family = kidsMode || filtroAttivo === 'family';
+    const scelta = caso(family ? SORPRESE_FAMILY : SORPRESE_SERATA);
+    setSorpresa({ ...scelta, id: `sorpresa${Date.now()}`, family });
+    registraEvento('sorprese');
+    accodaAzione('sorpresa', scelta.titolo);
+    suono('musica');
+    parla(`Sorpresa! ${scelta.titolo}. ${scelta.testo} Passa sempre possibile.`);
+  }
+  function chiudiSorpresa(fatta: boolean) {
+    if (sorpresa) accodaAzione(fatta ? 'sorpresa-fatta' : 'sorpresa-passata', sorpresa.titolo);
+    setSorpresa(null);
+    parla(fatta ? 'Sorpresa fatta! Energia alle stelle!' : 'Sorpresa passata. Nessun blocco, si continua!');
+  }
+  useEffect(() => {
+    if (!partita || partita.premiata || !sorpreseAttive || penalita || sorpresa) return;
+    const ms = frequenzaSorprese === 'rara' ? 180000 : frequenzaSorprese === 'spesso' ? 45000 : 90000;
+    const timer = setInterval(mostraSorpresa, ms);
+    return () => clearInterval(timer);
+    // mostraSorpresa usa stato corrente; timer ricreato ai cambi chiave.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partita, sorpreseAttive, frequenzaSorprese, penalita, sorpresa, filtroAttivo, kidsMode]);
+
+  function urlRealtime() {
+    try {
+      const u = new URL(iaSupabaseUrl.trim());
+      return `wss://${u.host}/realtime/v1/websocket?apikey=${encodeURIComponent(iaChiavePubblica.trim())}&vsn=1.0.0`;
+    } catch (e) { return ''; }
+  }
+  function inviaCodaRealtime(): boolean {
+    const ws = realtimeRef.current;
+    if (!ws || ws.readyState !== 1 || offlineMode) return false;
+    try {
+      codaSync.forEach((a) => ws.send(JSON.stringify({
+        topic: 'realtime:paga-pegno', event: 'broadcast',
+        payload: { type: 'broadcast', event: a.tipo, payload: a }, ref: a.id,
+      })));
+      setCodaSync([]);
+      setSyncStato('✅ Coda inviata sul canale realtime aperto.');
+      return true;
+    } catch (e) { return false; }
+  }
+  function sincronizzaOra() {
+    if (offlineMode) {
+      setSyncStato(`✈️ Offline: ${codaSync.length} azioni in coda sul telefono.`);
+      Alert.alert('✈️ Offline', 'Azioni salvate in coda. Spegni Offline quando torna la linea.');
+      return;
+    }
+    if (inviaCodaRealtime()) { Alert.alert('✅ Sincronizzato', 'Coda inviata sul canale realtime.'); return; }
+    setSyncStato(`⏳ ${codaSync.length} azioni pronte. Server realtime non collegato: niente finto invio.`);
+    Alert.alert('⏳ Pronto, non inviato',
+      'Le azioni sono salvate sul telefono. Per inviarle serve realtime acceso dal creatore e canale aperto.');
+  }
+  useEffect(() => {
+    if (!realtimeAttivo || offlineMode) {
+      try { realtimeRef.current?.close(); } catch (e) {}
+      realtimeRef.current = null;
+      setRealtimeStato(offlineMode ? '✈️ Offline: realtime fermo, coda locale attiva.'
+        : 'Spento: nessuna connessione finta.');
+      return;
+    }
+    if (!iaSupabaseUrl.trim() || !iaChiavePubblica.trim()) {
+      setRealtimeStato('⚠️ Manca indirizzo o chiave pubblica nell’area creatore.');
+      return;
+    }
+    let ws: any;
+    try {
+      setRealtimeStato('⏳ Collegamento WebSocket in corso…');
+      ws = new (globalThis as any).WebSocket(urlRealtime());
+      realtimeRef.current = ws;
+      ws.onopen = () => {
+        setRealtimeStato('🟢 WebSocket aperto. Invio canale in corso…');
+        try {
+          ws.send(JSON.stringify({ topic: 'realtime:paga-pegno', event: 'phx_join',
+            payload: { config: { broadcast: { self: false } } }, ref: 'join-1' }));
+        } catch (e) {}
+      };
+      ws.onmessage = (ev: any) => {
+        try {
+          const msg = JSON.parse(String(ev.data || ''));
+          if (msg.event === 'phx_reply' && msg.payload?.status === 'ok') {
+            setRealtimeStato('🟢 Realtime collegato davvero al canale paga-pegno.');
+          } else if (msg.event === 'phx_reply') {
+            setRealtimeStato('⚠️ WebSocket aperto, canale non accettato dal server.');
+          }
+        } catch (e) {}
+      };
+      ws.onerror = () => setRealtimeStato('🔴 Errore WebSocket: coda locale resta salvata.');
+      ws.onclose = () => {
+        if (realtimeRef.current === ws) realtimeRef.current = null;
+        setRealtimeStato('⚪ WebSocket chiuso: coda locale resta salvata.');
+      };
+    } catch (e) {
+      setRealtimeStato('🔴 WebSocket non disponibile: coda locale resta salvata.');
+    }
+    return () => { try { ws?.close(); } catch (e) {} };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeAttivo, offlineMode, iaSupabaseUrl, iaChiavePubblica]);
+
+  function creaCodiceBackup() {
+    const payload = { app: 'paga-pegno', versione: APP_VERSION, creato: Date.now(),
+      players, partita, filtroHome, customObblighi, segnalazioni, analytics,
+      premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId };
+    setBackupCodice(codificaBackup(JSON.stringify(payload)));
+    accodaAzione('backup-creato', APP_VERSION);
+    Alert.alert('☁️ Codice backup pronto', 'Copialo e conservalo: ripristina profili, punti e partita.');
+  }
+  function importaCodiceBackup() {
+    try {
+      const data = JSON.parse(decodificaBackup(importCodice.trim()));
+      if (!data || data.app !== 'paga-pegno' || !Array.isArray(data.players) || !data.players.length) {
+        throw new Error('non valido');
+      }
+      Alert.alert('Ripristinare backup?', 'Profili e partita attuali vengono sostituiti dal backup.', [
+        { text: 'No', style: 'cancel' },
+        { text: 'Sì, ripristina', onPress: () => {
+          setPlayers(data.players.map((pl: any, i: number) => ({ ...nuovoGiocatore(pl.name || 'Giocatore', i), ...pl,
+            shots: Math.min(MAX_SHOT, Math.max(0, Math.floor(pl.shots) || 0)) })));
+          if (data.partita && CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId)) setPartita(data.partita);
+          if (Array.isArray(data.customObblighi)) {
+            setCustomObblighi(data.customObblighi.filter((o: any) => o && !testoObbligoVietato(String(o.text || ''))));
+          }
+          if (data.analytics) setAnalytics({ ...ANALYTICS_VUOTI, ...data.analytics });
+          setImportCodice('');
+          Alert.alert('✅ Backup ripristinato', 'Profili, punti e partita sono tornati.');
+        } },
+      ]);
+    } catch (e) {
+      Alert.alert('Codice non valido', 'Controlla di aver incollato tutto il codice backup.');
+    }
+  }
+  function salvaCloudAnteprima() {
+    accodaAzione('cloud-save', cloudAttivo ? 'anteprima attiva' : 'anteprima spenta');
+    if (!cloudAttivo) {
+      Alert.alert('☁️ Cloud spento', 'Il creatore può accendere l’anteprima cloud. Intanto usa il codice backup.');
+      return;
+    }
+    if (!iaSupabaseUrl.trim() || !iaChiavePubblica.trim()) {
+      Alert.alert('☁️ Cloud non collegato', 'Manca indirizzo o chiave pubblica nell’area creatore. Nessun finto salvataggio.');
+      return;
+    }
+    Alert.alert('☁️ Anteprima cloud pronta',
+      'Payload pronto e messo in coda. Manca ancora tabella/regole cloud sul server: non dico salvato finché non è vero.');
+  }
+
   const rigaMenu = (
     emoji: string, nome: string, descrizione: string,
     onPress: () => void, badge = 0,
@@ -6038,6 +6355,15 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                   </Text>
                 ))}
               </View>
+              {!!sorpresa && (
+                <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                  <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>{sorpresa.emoji} Sorpresa dal vivo · {sorpresa.titolo}</Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{sorpresa.testo}</Text>
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>⏭ Passa sempre · 🥤 Brindisi solo acqua · Nessuno deve bere alcol</Text>
+                  <Bottone testo="✅ Sorpresa fatta" colori={['#43A047', '#1B5E20']} onPress={() => chiudiSorpresa(true)} />
+                  <Bottone testo="⏭ Passa sorpresa" colori={['#78909C', '#455A64']} piccolo onPress={() => chiudiSorpresa(false)} />
+                </View>
+              )}
               {!!penalita && (
                 <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                   <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>
@@ -6113,6 +6439,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                       <Text style={styles.tabText}>⭐ Bonus +5</Text>
                     </Pressable>
                   </View>
+                  <Bottone testo={sorpreseAttive ? '🎉 Sorpresa ora' : '🎉 Sorprese spente in Impostazioni'} colori={['#8E24AA', '#4A148C']} piccolo
+                    onPress={() => sorpreseAttive ? mostraSorpresa() : setScreen('impostazioni')} />
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                    {offlineMode ? '✈️ Offline: azioni in coda locale' : `☁️ Coda sync: ${codaSync.length}`} · Partita salvata sul telefono
+                  </Text>
                 </View>
               )}
               <Bottone testo="🏁 Fine partita · riepilogo" colori={['#263238', '#000000']} piccolo
@@ -6444,6 +6775,108 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
           </View>
         )}
 
+
+        {screen === 'sistema' && (
+          <View>
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>☁️ Salvataggi e rete</Text>
+              <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                {offlineMode ? '✈️ Offline/Aereo attivo' : '📶 Online'} · Coda: {codaSync.length} azioni
+              </Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>{syncStato}</Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>⚡ Realtime: {realtimeStato}</Text>
+              <Bottone testo={offlineMode ? '📶 Spegni Offline' : '✈️ Accendi Offline'} colori={['#0277BD', '#01579B']} piccolo
+                onPress={() => setOfflineMode(!offlineMode)} />
+              <Bottone testo="🔄 Sincronizza coda" colori={['#43A047', '#1B5E20']} piccolo onPress={sincronizzaOra} />
+              {!!partita && !partita.premiata && (
+                <Bottone testo={`▶️ Riprendi partita · Round ${partita.round}/${ROUND_PARTITA}`} colori={['#E53935', '#B71C1C']}
+                  onPress={() => setScreen('partita')} />
+              )}
+            </View>
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>👥 Profili salvati</Text>
+              {players.map((pl) => (
+                <Text key={pl.id} style={[styles.text, notteAttiva && styles.testoNotte]}>
+                  {pl.avatarEmoji} {pl.name}: 🏆 {pl.wins} vittorie · 😜 {pl.obblighiFatti} obblighi · 🚩 {pl.chatReports || 0} segnalazioni · ⚠️ {pl.chatWarnings || 0}/3{pl.chatBanned ? ' · 🚫 ban' : ''}
+                </Text>
+              ))}
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                Punti, penalità e statistiche restano sul telefono e nel codice backup.
+              </Text>
+              <Bottone testo="☁️ Salva cloud (anteprima)" colori={['#6A1B9A', '#311B92']} piccolo onPress={salvaCloudAnteprima} />
+              <Bottone testo="🔐 Crea codice backup" colori={['#FB8C00', '#E65100']} piccolo onPress={creaCodiceBackup} />
+              {!!backupCodice && (
+                <TextInput style={[styles.input, notteAttiva && styles.inputNotte]} value={backupCodice}
+                  multiline selectTextOnFocus />
+              )}
+              <TextInput style={[styles.input, notteAttiva && styles.inputNotte]} value={importCodice}
+                onChangeText={setImportCodice} multiline placeholder="Incolla codice backup" autoCapitalize="none" autoCorrect={false} />
+              <Bottone testo="♻️ Ripristina da codice" colori={['#00897B', '#004D40']} piccolo onPress={importaCodiceBackup} />
+            </View>
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🛡️ Sicurezza contenuti</Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                Filtro forte su obblighi vostri e chat. Ban al terzo avviso. Segnalazioni salvate qui.
+              </Text>
+              {players.map((pl) => (
+                <View key={pl.id} style={styles.row}>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{pl.name}</Text>
+                  <Pressable style={styles.tab} onPress={() => segnalaGiocatoreChat(pl)} accessibilityRole="button">
+                    <Text style={styles.tabText}>🚩 Segnala</Text>
+                  </Pressable>
+                  <Pressable style={styles.tab} onPress={() => bloccaGiocatoreChat(pl)} accessibilityRole="button">
+                    <Text style={styles.tabText}>{pl.chatBlocked ? '🔊 Sblocca' : '🔇 Blocca'}</Text>
+                  </Pressable>
+                </View>
+              ))}
+              {segnalazioni.slice(0, 10).map((x) => (
+                <Text key={x.id} style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  🚩 {x.tipo} · {x.nome}: {x.testo} · {x.stato}
+                </Text>
+              ))}
+              {segnalazioni.length === 0 && (
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Nessuna segnalazione. Bravi! 💛</Text>
+              )}
+            </View>
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>💎 Pacchetti freemium</Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Anteprima bloccata: nessun pagamento adesso.</Text>
+              {PACCHETTI_FREEMIUM.map((pack) => (
+                <Pressable key={pack.id} style={[styles.menuRiga, notteAttiva && styles.menuRigaNotte]}
+                  accessibilityRole="button"
+                  onPress={() => Alert.alert('🔒 ' + pack.nome, pack.prezzo + ' · Presto. Adesso nessun pagamento.')}>
+                  <Text style={styles.menuEmoji}>{pack.emoji}</Text>
+                  <View style={styles.flex}>
+                    <Text style={[styles.menuNome, notteAttiva && styles.testoNotte]}>{pack.nome}</Text>
+                    <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>{pack.sotto}</Text>
+                  </View>
+                  <Text style={[styles.menuNome, notteAttiva && styles.testoNotte]}>{pack.prezzo}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📊 Dati locali</Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                Solo su questo telefono. Nessun dato personale inviato.
+              </Text>
+              <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                Eventi {analytics.eventi} · 🎉 Sorprese {analytics.sorprese} · 🚩 Segnalazioni {analytics.segnalazioni} · 🐞 Bug {analytics.bug}
+              </Text>
+              {Object.entries(analytics.modalita).sort((a, b) => b[1] - a[1]).map(([id, n]) => (
+                <Text key={id} style={[styles.text, notteAttiva && styles.testoNotte]}>
+                  {giocoCatalogo(id as Screen).emoji} {giocoCatalogo(id as Screen).nome}: {n} partite
+                </Text>
+              ))}
+              <Bottone testo="🐞 Segnala un bug" colori={['#78909C', '#455A64']} piccolo
+                onPress={() => { registraEvento('bug'); aggiungiSegnalazione('bug', selected?.name || 'Giocatore', 'Bug segnalato da Salvataggi e rete'); Alert.alert('🐞 Grazie', 'Bug salvato nei dati locali.'); }} />
+            </View>
+          </View>
+        )}
+
         {screen === 'impostazioni' && (
           <View>
             <Text style={styles.impostazioniSottotitolo}>
@@ -6656,6 +7089,14 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                       {iaInCorso ? 'Provo…' : 'Prova IA vera'}
                     </Text>
                   </Pressable>
+                  <RigaImpostazione icona="⚡" nome="Realtime WebSocket"
+                    descrizione={realtimeStato}>
+                    <InterruttoreSiNo value={realtimeAttivo} onChange={setRealtimeAttivo} />
+                  </RigaImpostazione>
+                  <RigaImpostazione icona="☁️" nome="Cloud salvataggi"
+                    descrizione="Anteprima: serve tabella/regole server">
+                    <InterruttoreSiNo value={cloudAttivo} onChange={setCloudAttivo} />
+                  </RigaImpostazione>
                   <Pressable
                     onPress={() => setCreatoreAperto(false)}
                     style={styles.impostazioniBottoneNero}
@@ -6683,6 +7124,33 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
               ))}
               <RigaImpostazione icona="🎲" nome="Schermata del dado"
                 onPress={() => setScreen('mascotte')} />
+            </GruppoImpostazioni>
+
+            <GruppoImpostazioni titolo="Sorprese e rete">
+              <RigaImpostazione icona="🎉" nome="Sorprese dal vivo"
+                descrizione={filtroAttivo === 'family' ? 'Family: dolci, brindisi acqua' : 'Serata: gruppo, brindisi acqua'}>
+                <InterruttoreSiNo value={sorpreseAttive} onChange={setSorpreseAttive} />
+              </RigaImpostazione>
+              <RigaImpostazione icona="⏱️" nome="Frequenza sorprese"
+                valore={frequenzaSorprese === 'rara' ? 'Ogni 3 min' : frequenzaSorprese === 'spesso' ? 'Ogni 45 sec' : 'Ogni 90 sec'}
+                onPress={() => setImpostazioneAperta(impostazioneAperta === 'sorprese' ? null : 'sorprese')} />
+              {impostazioneAperta === 'sorprese' && ([
+                ['rara', 'Rara · ogni 3 minuti'], ['normale', 'Normale · ogni 90 secondi'],
+                ['spesso', 'Spesso · ogni 45 secondi'],
+              ] as [FrequenzaSorprese, string][]).map(([id, nome]) => (
+                <OpzioneImpostazione key={id} nome={nome} selezionata={frequenzaSorprese === id}
+                  onPress={() => { setFrequenzaSorprese(id); setImpostazioneAperta(null); }} />
+              ))}
+              <RigaImpostazione icona="✈️" nome="Offline / Aereo"
+                descrizione={`Coda locale: ${codaSync.length} azioni`}>
+                <InterruttoreSiNo value={offlineMode} onChange={(v) => {
+                  setOfflineMode(v);
+                  setSyncStato(v ? '✈️ Offline: azioni in coda sul telefono.' : '📶 Online: puoi sincronizzare la coda.');
+                }} />
+              </RigaImpostazione>
+              <RigaImpostazione icona="☁️" nome="Salvataggi e rete"
+                descrizione="Cloud, backup, segnalazioni, dati locali"
+                onPress={() => setScreen('sistema')} />
             </GruppoImpostazioni>
 
             <GruppoImpostazioni titolo="Profilo e account">
@@ -7228,6 +7696,9 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
               <View key={o.id} style={[styles.player, notteAttiva && styles.playerNotte]}>
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🎡 {o.text}</Text>
                 <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>di {o.authorName}</Text>
+                <Pressable onPress={() => segnalaObbligo(o)} accessibilityRole="button">
+                  <Text style={styles.remove}>🚩 Segnala obbligo</Text>
+                </Pressable>
                 <Pressable onPress={() => setCustomObblighi((prev) => prev.filter((x) => x.id !== o.id))}>
                   <Text style={styles.remove}>Togli questo obbligo</Text>
                 </Pressable>
