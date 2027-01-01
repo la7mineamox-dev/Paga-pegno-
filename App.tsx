@@ -215,7 +215,8 @@ type Screen =
   | 'mascotte' | 'verita-estrema' | 'famiglie' | 'obbligo-mondiale' | 'senza-telefono'
   | 'coppia' | 'ruota-premi' | 'sfida-1vs1' | 'compleanno' | 'bambini' | 'profilo'
   | 'bar' | 'locali' | 'viaggio' | 'cervello' | 'impostazioni' | 'personalizza'
-  | 'serata' | 'sfide' | 'social' | 'premi' | 'modalita' | 'negozio';
+  | 'serata' | 'sfide' | 'social' | 'premi' | 'modalita' | 'negozio'
+  | 'pre-partita' | 'partita' | 'riepilogo';
 
 // --- Navigazione 0.3.1: titoli e Indietro coerenti ovunque ---
 // Ogni schermata extra appartiene a UNA sezione (Serata, Sfide,
@@ -244,6 +245,7 @@ const TITOLI_SCHERMATA: Record<Screen, string> = {
   account: 'Account',
   'ruota-premi': 'Ruota premi', medaglie: 'Medaglie', premium: 'Premium',
   modalita: 'Scegli modalità', negozio: 'Negozio',
+  'pre-partita': 'Prima di giocare', partita: 'Partita', riepilogo: 'Riepilogo',
 };
 const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   casa: 'casa', giochi: 'casa', personalizza: 'casa', classifica: 'casa',
@@ -264,6 +266,7 @@ const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   account: 'social',
   'ruota-premi': 'premi', medaglie: 'premi', premium: 'premi',
   modalita: 'casa', negozio: 'casa',
+  'pre-partita': 'modalita', partita: 'modalita', riepilogo: 'casa',
 };
 type VoceMenu = { screen: Screen; emoji: string; nome: string; descrizione: string };
 type SezioneMenu = { id: Screen; emoji: string; nome: string; descrizione: string; voci: VoceMenu[] };
@@ -324,6 +327,75 @@ const SEZIONI_MENU: SezioneMenu[] = [
     ],
   },
 ];
+
+// --- 0.4.0 Home a piramide + flusso partita (Amine) ---
+// Filtro rapido Family/Serata, tre blocchi (Party/Minigiochi/
+// Competitive), pre-partita con regole, partita a round con turno,
+// azioni rapide, penalità con timer/riscatto/passa sempre, punti
+// base x moltiplicatore di striscia (sconfitta = striscia azzerata).
+type BloccoGioco = 'party' | 'mini' | 'competitive';
+type GiocoCatalogo = {
+  id: Screen; emoji: string; nome: string; blocco: BloccoGioco;
+  family: boolean; serata: boolean; regole: string; colori: [string, string];
+};
+const CATALOGO_GIOCHI: GiocoCatalogo[] = [
+  { id: 'ruota', emoji: '🎡', nome: 'Ruota obblighi', blocco: 'party', family: false, serata: true, regole: 'Gira la ruota: chi esce paga pegno. Passa sempre possibile.', colori: ['#8E24AA', '#4A148C'] },
+  { id: 'verita', emoji: '🤫', nome: 'Verità o Obbligo', blocco: 'party', family: false, serata: true, regole: 'Scegli verità o obbligo. Niente obbligo? Passa o riscatto lampo.', colori: ['#D81B60', '#880E4F'] },
+  { id: 'quiz', emoji: '❓', nome: 'Quiz', blocco: 'party', family: true, serata: true, regole: 'Rispondi giusto e fai punti. Chi sbaglia paga pegno.', colori: ['#F9A825', '#F57F17'] },
+  { id: 'obbligo-segreto', emoji: '🕵️', nome: 'Obbligo segreto', blocco: 'party', family: false, serata: true, regole: 'Uno vede l’obbligo, gli altri indovinano. Passa sempre possibile.', colori: ['#37474F', '#102027'] },
+  { id: 'vergogna', emoji: '👑', nome: 'Ruota vergogna', blocco: 'party', family: false, serata: true, regole: 'Corona buffa e titolo comico, solo se il giocatore vuole.', colori: ['#FF8F00', '#E65100'] },
+  { id: 'festa', emoji: '🎉', nome: 'Festa grande', blocco: 'party', family: true, serata: true, regole: 'Fino a 20 giocatori, turni rapidi col timer.', colori: ['#EC407A', '#880E4F'] },
+  { id: 'bambini', emoji: '🧸', nome: 'Bambini e famiglia', blocco: 'party', family: true, serata: false, regole: 'Zero alcol, obblighi dolci e quiz facili per tutti.', colori: ['#26A69A', '#004D40'] },
+  { id: 'tris', emoji: '❌', nome: 'Tris', blocco: 'mini', family: true, serata: true, regole: 'Tre in fila vince il round. Partita lampo.', colori: ['#1E88E5', '#0D47A1'] },
+  { id: 'scf', emoji: '✂️', nome: 'Sasso Carta Forbice', blocco: 'mini', family: true, serata: true, regole: 'Scegli in segreto: sasso, carta o forbice. Chi perde paga.', colori: ['#43A047', '#1B5E20'] },
+  { id: 'reazione', emoji: '⚡', nome: 'Reazione veloce', blocco: 'mini', family: true, serata: true, regole: 'Aspetta il verde e tocca subito. Più veloce vince.', colori: ['#5E35B1', '#311B92'] },
+  { id: 'dadi', emoji: '🎲', nome: 'Dadi', blocco: 'mini', family: true, serata: true, regole: 'Tira i dadi: numero più alto vince il round.', colori: ['#FB8C00', '#E65100'] },
+  { id: 'memory', emoji: '🧠', nome: 'Memory', blocco: 'mini', family: true, serata: true, regole: 'Trova le coppie uguali. Più coppie, più punti.', colori: ['#00ACC1', '#006064'] },
+  { id: 'cervello', emoji: '🧩', nome: 'Allenamento cervello', blocco: 'mini', family: true, serata: true, regole: 'Quiz e memoria ogni giorno, con calma.', colori: ['#00897B', '#004D40'] },
+  { id: 'forza4', emoji: '🔴', nome: 'Forza 4', blocco: 'competitive', family: true, serata: true, regole: 'Quattro pedine in fila vince. Sfida a due.', colori: ['#E53935', '#B71C1C'] },
+  { id: 'torneo', emoji: '🏆', nome: 'Tornei', blocco: 'competitive', family: true, serata: true, regole: 'Eliminazione diretta: resta un solo campione.', colori: ['#F9A825', '#E65100'] },
+  { id: 'sfida-1vs1', emoji: '⚔️', nome: 'Sfida 1 contro 1', blocco: 'competitive', family: true, serata: true, regole: 'Due giocatori, round rapidi, chi fa più punti vince.', colori: ['#0277BD', '#01579B'] },
+  { id: 'squadre', emoji: '🤝', nome: 'Coppie e squadre', blocco: 'competitive', family: true, serata: true, regole: 'Squadre contro squadre: punti insieme.', colori: ['#6D4C41', '#3E2723'] },
+];
+const BLOCCHI_HOME: { id: BloccoGioco; emoji: string; nome: string; sotto: string }[] = [
+  { id: 'party', emoji: '🎉', nome: 'Party Game', sotto: 'Sfide di gruppo' },
+  { id: 'mini', emoji: '⚡', nome: 'Minigiochi', sotto: 'Partite veloci' },
+  { id: 'competitive', emoji: '🏆', nome: 'Competitive', sotto: 'Tornei e sfide' },
+];
+// Sfide lampo di riscatto: rifiutare un obbligo non blocca mai la
+// partita, si evita la punizione con una prova breve e sicura.
+const SFIDE_LAMPO = [
+  'Di’ 5 città in 10 secondi',
+  'Fai 10 saltelli contando forte',
+  'Imita un animale: gli altri indovinano',
+  'Di’ l’alfabeto al contrario, o provaci',
+  'Tieni l’equilibrio su un piede per 15 secondi',
+  'Racconta una barzelletta in 20 secondi',
+  'Fai 5 squat dicendo “forza!”',
+  'Nomina 5 animali in 10 secondi',
+];
+const PUNTI_BASE_ROUND = 10;
+const ROUND_PARTITA = 5;
+// Moltiplicatore di striscia: vittorie di fila = bonus crescente,
+// una sconfitta azzera la striscia. Mai punti per bere.
+function moltiplicatoreStriscia(striscia: number) {
+  return 1 + Math.min(Math.max(striscia, 0), 4) * 0.5;
+}
+function testoMoltiplicatore(striscia: number) {
+  const m = moltiplicatoreStriscia(striscia);
+  return `x${Number.isInteger(m) ? m : m.toFixed(1).replace('.', ',')}`;
+}
+type PartitaStato = {
+  giocoId: Screen; round: number; turnoIdx: number; azioniRound: number;
+  punti: Record<string, number>; strisce: Record<string, number>;
+  strisceMax: Record<string, number>; bonusUsati: Record<string, boolean>;
+  premiata: boolean;
+};
+type PenalitaStato = {
+  playerId: string; tipo: 'obbligo' | 'segreto' | 'vergogna';
+  testo: string; secondi: number; fase: 'attesa' | 'riscatto';
+  sfidaLampo: string;
+};
 
 // Chat di partita (un telefono): storico della serata salvato sul telefono.
 type ChatMessage = {
@@ -1379,7 +1451,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.9';
+const APP_VERSION = '0.4.0';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2095,6 +2167,12 @@ export default function App() {
   const [obbligoPerIds, setObbligoPerIds] = useState<string[]>([]);
   const [messaggio, setMessaggio] = useState(BATTUTE[0]);
   const [screen, setScreen] = useState<Screen>('casa');
+  // 0.4.0: filtro piramide, pre-partita, partita a round, penalità.
+  const [filtroHome, setFiltroHome] = useState<'family' | 'serata'>('serata');
+  const [preGiocoId, setPreGiocoId] = useState<Screen>('ruota');
+  const [partita, setPartita] = useState<PartitaStato | null>(null);
+  const [penalita, setPenalita] = useState<PenalitaStato | null>(null);
+  const [penalitaMostra, setPenalitaMostra] = useState(false);
   // Impostazioni tipo telefono: una sola scelta aperta alla volta.
   const [impostazioneAperta, setImpostazioneAperta] = useState<string | null>(null);
   const [classificaTab, setClassificaTab] = useState<'amici' | 'lega' | 'mondiale'>('amici');
@@ -2159,6 +2237,21 @@ export default function App() {
     const tick = setInterval(() => setPremiumNow(Date.now()), 60 * 1000);
     return () => clearInterval(tick);
   }, []);
+
+  // Timer penalità/riscatto chiaro: a zero niente punizione forzata,
+  // restano sempre Passa e riscatto lampo.
+  useEffect(() => {
+    if (!penalita || penalita.secondi <= 0) return;
+    const t = setTimeout(() => {
+      setPenalita((prev) => {
+        if (!prev || prev.secondi <= 0) return prev;
+        const secondi = prev.secondi - 1;
+        if (secondi === 0) parla('Tempo finito! Puoi passare o fare il riscatto lampo. Nessun blocco.');
+        return { ...prev, secondi };
+      });
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [penalita]);
 
   // Mascotte animata: saltella solo dove si vede (Home / Dado che parla),
   // così nelle altre schermate non gira nessuna animazione inutile.
@@ -5397,11 +5490,179 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
   // --- Navigazione 0.3.1: Gioca = partita veloce a un gioco a caso,
   // Giochi = scegli tu. Riga menu unica per Home e sezioni. ---
   const premiPronti = forzieriHome.filter((f) => f.pronto).length;
-  function giocaVeloce() {
-    const g = GIOCHI[Math.floor(Math.random() * GIOCHI.length)];
+
+  // --- 0.4.0 Flusso partita: pre-partita -> round -> riepilogo ---
+  const filtroAttivo: 'family' | 'serata' = kidsMode ? 'family' : filtroHome;
+  const giochiPiramide = CATALOGO_GIOCHI.filter((g) =>
+    filtroAttivo === 'family' ? g.family : g.serata);
+  function giocoCatalogo(id: Screen) {
+    return CATALOGO_GIOCHI.find((g) => g.id === id)
+      || CATALOGO_GIOCHI[0];
+  }
+  function apriPrePartita(id: Screen) {
     suono('musica');
     setObbligo('');
-    setScreen(g.id);
+    setPreGiocoId(id);
+    setScreen('pre-partita');
+  }
+  function giocaVeloce() {
+    const pool = giochiPiramide.length ? giochiPiramide : CATALOGO_GIOCHI;
+    apriPrePartita(caso(pool).id);
+  }
+  function giocatoreTurno(p: PartitaStato | null = partita) {
+    if (!players.length) return undefined;
+    return players[(p ? p.turnoIdx : 0) % players.length];
+  }
+  function avviaPartita(giocoId: Screen) {
+    const punti: Record<string, number> = {};
+    const strisce: Record<string, number> = {};
+    players.forEach((pl) => { punti[pl.id] = 0; strisce[pl.id] = 0; });
+    const idx = Math.max(0, players.findIndex((pl) => pl.id === selectedId));
+    setPartita({
+      giocoId, round: 1, turnoIdx: idx, azioniRound: 0,
+      punti, strisce, strisceMax: { ...strisce }, bonusUsati: {},
+      premiata: false,
+    });
+    setPenalita(null);
+    setPenalitaMostra(false);
+    suono('musica');
+    const g = giocoCatalogo(giocoId);
+    parla(`Partita a ${g.nome}! Round 1 di ${ROUND_PARTITA}. Tocca a ${players[idx]?.name || 'giocatore'}.`);
+    setScreen('partita');
+  }
+  // Avanza turno; giro completo dei giocatori = nuovo round.
+  function avanzaPartita(p: PartitaStato): { p: PartitaStato; fine: boolean } {
+    const azioni = p.azioniRound + 1;
+    if (azioni >= Math.max(1, players.length)) {
+      const round = p.round + 1;
+      return {
+        p: { ...p, round, azioniRound: 0, turnoIdx: (p.turnoIdx + 1) % Math.max(1, players.length) },
+        fine: round > ROUND_PARTITA,
+      };
+    }
+    return {
+      p: { ...p, azioniRound: azioni, turnoIdx: (p.turnoIdx + 1) % Math.max(1, players.length) },
+      fine: false,
+    };
+  }
+  function chiudiPartita(p: PartitaStato) {
+    let vincitore = players[0];
+    players.forEach((pl) => {
+      if ((p.punti[pl.id] || 0) > (p.punti[vincitore?.id || ''] || 0)) vincitore = pl;
+    });
+    if (vincitore && !p.premiata) {
+      setPlayers((prev) => prev.map((pl) => pl.id === vincitore.id
+        ? { ...pl, wins: pl.wins + 1, stagioneVittorie: (pl.stagioneVittorie || 0) + 1 }
+        : pl));
+    }
+    setPartita({ ...p, premiata: true });
+    setPenalita(null);
+    suono('vittoria');
+    setBurst((b) => b + 1);
+    if (vincitore) parla(`Partita finita! Vince ${vincitore.name} con ${p.punti[vincitore.id] || 0} punti!`);
+    setScreen('riepilogo');
+  }
+  function dopoAzione(p: PartitaStato) {
+    const { p: prossima, fine } = avanzaPartita(p);
+    if (fine) { chiudiPartita(prossima); return; }
+    setPartita(prossima);
+    const chi = giocatoreTurno(prossima);
+    if (chi) parla(`Round ${prossima.round}. Tocca a ${chi.name}.`);
+  }
+  function vinciRound() {
+    if (!partita || penalita) return;
+    const chi = giocatoreTurno();
+    if (!chi) return;
+    const striscia = partita.strisce[chi.id] || 0;
+    const guadagno = Math.round(PUNTI_BASE_ROUND * moltiplicatoreStriscia(striscia));
+    const nuovaStriscia = striscia + 1;
+    suono('vittoria');
+    parla(`${chi.name} vince il round! ${guadagno} punti, striscia ${nuovaStriscia}, prossimo moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`);
+    dopoAzione({
+      ...partita,
+      punti: { ...partita.punti, [chi.id]: (partita.punti[chi.id] || 0) + guadagno },
+      strisce: { ...partita.strisce, [chi.id]: nuovaStriscia },
+      strisceMax: { ...partita.strisceMax, [chi.id]: Math.max(partita.strisceMax[chi.id] || 0, nuovaStriscia) },
+    });
+  }
+  function perdiRound() {
+    if (!partita || penalita) return;
+    const chi = giocatoreTurno();
+    if (!chi) return;
+    // Sconfitta: striscia azzerata, penalità con timer e riscatto.
+    setPartita({ ...partita, strisce: { ...partita.strisce, [chi.id]: 0 } });
+    setPenalitaMostra(false);
+    setPenalita({
+      playerId: chi.id, tipo: 'obbligo',
+      testo: caso(kidsMode || filtroAttivo === 'family' ? OBBLIGHI_BAMBINI : obblighiAttivi),
+      secondi: 60, fase: 'attesa', sfidaLampo: '',
+    });
+    suono('pegno');
+    parla(`${chi.name} perde il round, striscia azzerata. Penalità: fai l’obbligo, passa, oppure rifiuta e fai il riscatto lampo.`);
+  }
+  function passaTurno() {
+    if (!partita) return;
+    if (penalita) { risolviPenalita('passa'); return; }
+    const chi = giocatoreTurno();
+    if (chi) parla(`${chi.name} passa. Nessun blocco, si continua!`);
+    dopoAzione(partita);
+  }
+  function usaBonus() {
+    if (!partita || penalita) return;
+    const chi = giocatoreTurno();
+    if (!chi) return;
+    if (partita.bonusUsati[chi.id]) {
+      Alert.alert('⭐ Bonus già usato', `${chi.name} ha già usato il bonus in questa partita.`);
+      return;
+    }
+    setPartita({
+      ...partita,
+      punti: { ...partita.punti, [chi.id]: (partita.punti[chi.id] || 0) + 5 },
+      bonusUsati: { ...partita.bonusUsati, [chi.id]: true },
+    });
+    suono('fatto');
+    parla(`Bonus per ${chi.name}: più 5 punti!`);
+  }
+  function cambiaTipoPenalita(tipo: PenalitaStato['tipo']) {
+    if (!penalita) return;
+    const chi = players.find((pl) => pl.id === penalita.playerId);
+    setPenalitaMostra(false);
+    if (tipo === 'vergogna' && chi) setVergognaId(chi.id);
+    setPenalita({
+      ...penalita, tipo, secondi: 60, fase: 'attesa', sfidaLampo: '',
+      testo: tipo === 'vergogna'
+        ? 'Gira la Ruota della vergogna: corona buffa e titolo comico, solo se vuoi.'
+        : caso(kidsMode || filtroAttivo === 'family' ? OBBLIGHI_BAMBINI : obblighiAttivi),
+    });
+  }
+  function rifiutaPenalita() {
+    if (!penalita) return;
+    // Riscatto: sfida lampo per evitare la punizione.
+    setPenalita({ ...penalita, fase: 'riscatto', secondi: 30, sfidaLampo: caso(SFIDE_LAMPO) });
+    parla('Riscatto lampo! Completa la sfida e niente penalità.');
+  }
+  function risolviPenalita(esito: 'fatto' | 'riscatto' | 'passa') {
+    if (!partita || !penalita) return;
+    const chi = players.find((pl) => pl.id === penalita.playerId);
+    let p = partita;
+    if (chi && esito !== 'passa') {
+      const bonus = esito === 'fatto' ? PUNTI.obbligo : 3;
+      p = { ...p, punti: { ...p.punti, [chi.id]: (p.punti[chi.id] || 0) + bonus } };
+      if (esito === 'fatto') {
+        setPlayers((prev) => prev.map((pl) => pl.id === chi.id
+          ? { ...pl, obblighiFatti: pl.obblighiFatti + 1, stagioneObblighi: (pl.stagioneObblighi || 0) + 1 }
+          : pl));
+      }
+      parla(esito === 'fatto'
+        ? `Obbligo fatto, ${chi.name}! Più ${bonus} punti.`
+        : `Riscatto riuscito, ${chi.name}! Niente penalità, più ${bonus} punti.`);
+    } else if (chi) {
+      parla(`${chi.name} passa la penalità. Nessun blocco, si continua!`);
+    }
+    setPenalita(null);
+    setPenalitaMostra(false);
+    suono('fatto');
+    dopoAzione(p);
   }
   const rigaMenu = (
     emoji: string, nome: string, descrizione: string,
@@ -5525,6 +5786,25 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
           </View>
         )}
 
+        {!!partita && !['casa', 'pre-partita', 'partita', 'riepilogo', 'modalita'].includes(screen) && (
+          <View style={styles.partitaBar}>
+            <Text style={styles.partitaBarText}>
+              🎮 Round {Math.min(partita.round, ROUND_PARTITA)}/{ROUND_PARTITA} · Tocca a {giocatoreTurno()?.name || ''} · 🔥 {partita.strisce[giocatoreTurno()?.id || ''] || 0} ({testoMoltiplicatore(partita.strisce[giocatoreTurno()?.id || ''] || 0)})
+            </Text>
+            <View style={styles.row}>
+              <Pressable style={[styles.tab, styles.tabActive]} onPress={() => setScreen('partita')} accessibilityRole="button">
+                <Text style={styles.tabText}>🎮 Partita</Text>
+              </Pressable>
+              <Pressable style={styles.tab} onPress={passaTurno} accessibilityRole="button">
+                <Text style={styles.tabText}>⏭ Passa</Text>
+              </Pressable>
+              <Pressable style={styles.tab} onPress={() => partita && chiudiPartita(partita)} accessibilityRole="button">
+                <Text style={styles.tabText}>🏁 Fine</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {screen === 'casa' && (
           <View>
             {/* Home essenziale 0.3.1: dado, Gioca, le 4 cose principali
@@ -5552,6 +5832,74 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               </View>
               <View style={styles.gameGround} />
             </View>
+
+            {/* Home a piramide 0.4.0: filtro rapido in alto, tre
+                blocchi visivi, azione immediata in evidenza. */}
+            <View style={styles.filtroRow}>
+              {([
+                ['family', '🧸 Family', 'Per tutti, zero alcol'],
+                ['serata', '🎉 Serata', 'Party con gli amici'],
+              ] as ['family' | 'serata', string, string][]).map(([id, nome, sotto]) => (
+                <Pressable key={id}
+                  style={[styles.filtroBtn, filtroAttivo === id && styles.filtroBtnAttivo]}
+                  onPress={() => {
+                    if (kidsMode && id === 'serata') {
+                      Alert.alert('🧸 Family attivo', 'Modalità bambini attiva: solo giochi Family, zero alcol.');
+                      return;
+                    }
+                    setFiltroHome(id);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: filtroAttivo === id }}>
+                  <Text style={[styles.filtroNome, filtroAttivo === id && styles.filtroNomeAttivo]}>{nome}</Text>
+                  <Text style={[styles.filtroSotto, filtroAttivo === id && styles.filtroNomeAttivo]}>{sotto}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {BLOCCHI_HOME.map((blocco) => {
+              const giochiBlocco = giochiPiramide.filter((g) => g.blocco === blocco.id);
+              if (!giochiBlocco.length) return null;
+              return (
+                <View key={blocco.id}>
+                  <Text style={[styles.sezioneTitoloHome, notteAttiva && styles.titoloNotte]}>
+                    {blocco.emoji} {blocco.nome} · {blocco.sotto}
+                  </Text>
+                  <View style={styles.homeGrid}>
+                    {giochiBlocco.map((g) => (
+                      <Pressable key={g.id}
+                        style={({ pressed }) => [styles.homeTile, notteAttiva && styles.menuRigaNotte,
+                          { borderTopWidth: 8, borderTopColor: g.colori[0] },
+                          { transform: [{ scale: pressed ? 0.96 : 1 }], opacity: pressed ? 0.9 : 1 }]}
+                        onPress={() => apriPrePartita(g.id)}
+                        accessibilityLabel={`${g.nome}, ${blocco.nome}`}
+                        accessibilityRole="button">
+                        <Text style={styles.homeTileEmoji}>{g.emoji}</Text>
+                        <Text style={[styles.homeTileNome, notteAttiva && styles.testoNotte]}>{g.nome}</Text>
+                        <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>
+                          {PUNTI_BASE_ROUND} punti · striscia 🔥
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
+            <Bottone testo="⚡ SFIDA RAPIDA · subito in azione" colori={['#E53935', '#B71C1C']}
+              onPress={giocaVeloce} />
+            {filtroAttivo === 'serata' ? (
+              <Bottone testo="👑 Ruota della vergogna" colori={['#FF8F00', '#E65100']}
+                onPress={() => apriPrePartita('vergogna')} />
+            ) : (
+              <Bottone testo="🧸 Giochi dolci per la famiglia" colori={['#26A69A', '#004D40']}
+                onPress={() => apriPrePartita('bambini')} />
+            )}
+            {!!partita && (
+              <Pressable style={styles.partitaBar} onPress={() => setScreen('partita')} accessibilityRole="button">
+                <Text style={styles.partitaBarText}>
+                  🎮 Partita in corso · Round {Math.min(partita.round, ROUND_PARTITA)}/{ROUND_PARTITA} · Tocca a {giocatoreTurno()?.name || ''} · 🔥 {partita.strisce[giocatoreTurno()?.id || ''] || 0} ({testoMoltiplicatore(partita.strisce[giocatoreTurno()?.id || ''] || 0)}) · Tocca per continuare
+                </Text>
+              </Pressable>
+            )}
 
             <Pressable
               style={({ pressed }) => [styles.gameBigBtn, styles.gameBtnBlue, styles.homeGioca,
@@ -5624,6 +5972,193 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
           </View>
         )}
 
+        {screen === 'pre-partita' && (() => {
+          const g = giocoCatalogo(preGiocoId);
+          return (
+            <View>
+              <View style={[styles.card, styles.tavoloGioco]}>
+                <Text style={styles.tavoloEmoji}>{g.emoji}</Text>
+                <Text style={styles.tavoloTurno}>{g.nome}</Text>
+                <Text style={styles.tavoloSub}>
+                  {BLOCCHI_HOME.find((b) => b.id === g.blocco)?.emoji} {BLOCCHI_HOME.find((b) => b.id === g.blocco)?.nome} · {filtroAttivo === 'family' ? '🧸 Family' : '🎉 Serata'}
+                </Text>
+              </View>
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📜 Regole</Text>
+                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{g.regole}</Text>
+                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                  🎮 {ROUND_PARTITA} round · 👥 {players.map((pl) => pl.name).join(', ')}
+                </Text>
+                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                  ⭐ Vinci round: {PUNTI_BASE_ROUND} punti x moltiplicatore striscia 🔥 (x1 → x3). Sconfitta: striscia a zero.
+                </Text>
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  ⏭ Passa sempre possibile · 🙅 Rifiuti un obbligo? Riscatto lampo · 🚫 Mai punti per bere · Allergie e non beve: sempre rispettati · Max {MAX_SHOT} shot
+                </Text>
+              </View>
+              <Bottone testo="▶️ AVVIA PARTITA" colori={g.colori} onPress={() => avviaPartita(g.id)} />
+              <Bottone testo="🔀 Cambia modalità" colori={['#0277BD', '#01579B']} piccolo
+                onPress={() => setScreen('modalita')} />
+              <Bottone testo="🎮 Cambia gioco" colori={['#6A1B9A', '#311B92']} piccolo
+                onPress={() => setScreen('giochi')} />
+            </View>
+          );
+        })()}
+
+        {screen === 'partita' && (() => {
+          if (!partita) {
+            return (
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎮 Nessuna partita</Text>
+                <Bottone testo="⚡ Sfida rapida" colori={['#E53935', '#B71C1C']} onPress={giocaVeloce} />
+              </View>
+            );
+          }
+          const g = giocoCatalogo(partita.giocoId);
+          const chi = giocatoreTurno();
+          const striscia = chi ? partita.strisce[chi.id] || 0 : 0;
+          const chiPenalita = penalita ? players.find((pl) => pl.id === penalita.playerId) : undefined;
+          return (
+            <View>
+              <View style={[styles.card, styles.tavoloGioco]}>
+                <Text style={styles.tavoloEmoji}>{g.emoji}</Text>
+                <Text style={styles.tavoloTurno}>Round {Math.min(partita.round, ROUND_PARTITA)}/{ROUND_PARTITA}</Text>
+                <View style={[styles.progressTrack, { alignSelf: 'stretch' }]}>
+                  <View style={[styles.progressFill, { width: `${Math.round(Math.min(partita.round, ROUND_PARTITA) / ROUND_PARTITA * 100)}%`, backgroundColor: '#FFCA28' }]} />
+                </View>
+                <Text style={styles.tavoloSub}>
+                  ▶️ Tocca a {chi?.name || 'giocatore'} · 🔥 Striscia {striscia} · Moltiplicatore {testoMoltiplicatore(striscia)} · Vinci: {Math.round(PUNTI_BASE_ROUND * moltiplicatoreStriscia(striscia))} punti
+                </Text>
+              </View>
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>⭐ Punti partita</Text>
+                {players.map((pl) => (
+                  <Text key={pl.id} style={[styles.text, notteAttiva && styles.testoNotte]}>
+                    {pl.id === chi?.id ? '▶️' : '·'} {pl.name}: {partita.punti[pl.id] || 0} punti · 🔥 {partita.strisce[pl.id] || 0} ({testoMoltiplicatore(partita.strisce[pl.id] || 0)}){partita.bonusUsati[pl.id] ? ' · ⭐ bonus usato' : ''}
+                  </Text>
+                ))}
+              </View>
+              {!!penalita && (
+                <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                  <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>
+                    {penalita.fase === 'riscatto' ? '⚡ Riscatto lampo' : penalita.tipo === 'vergogna' ? '👑 Ruota della vergogna' : penalita.tipo === 'segreto' ? '🕵️ Obbligo segreto' : '😜 Penalità'} · {chiPenalita?.name || ''}
+                  </Text>
+                  <Text style={styles.timerGrande}>⏱ {penalita.secondi}s</Text>
+                  {penalita.fase === 'riscatto' ? (
+                    <Text style={[styles.text, notteAttiva && styles.testoNotte]}>⚡ {penalita.sfidaLampo}</Text>
+                  ) : penalita.tipo === 'segreto' && !penalitaMostra ? (
+                    <View>
+                      <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🤫 Solo {chiPenalita?.name || 'lui'} guarda. Gli altri indovinano.</Text>
+                      <Bottone testo="👀 Mostra solo a me" colori={['#37474F', '#102027']} piccolo
+                        onPress={() => setPenalitaMostra(true)} />
+                    </View>
+                  ) : (
+                    <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{penalita.testo}</Text>
+                  )}
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                    ⏭ Passa sempre, senza punizione · 🚫 Mai bere come penalità
+                  </Text>
+                  {penalita.fase === 'riscatto' ? (
+                    <View>
+                      <Bottone testo="✅ Riscatto fatto · niente penalità" colori={['#43A047', '#1B5E20']}
+                        onPress={() => risolviPenalita('riscatto')} />
+                      <Bottone testo="⏭ Passa" colori={['#78909C', '#455A64']} piccolo
+                        onPress={() => risolviPenalita('passa')} />
+                    </View>
+                  ) : (
+                    <View>
+                      <Bottone testo="✅ Obbligo fatto" colori={['#43A047', '#1B5E20']}
+                        onPress={() => risolviPenalita('fatto')} />
+                      <Bottone testo="🙅 Rifiuto · riscatto lampo" colori={['#FB8C00', '#E65100']}
+                        onPress={rifiutaPenalita} />
+                      <Bottone testo="⏭ Passa" colori={['#78909C', '#455A64']} piccolo
+                        onPress={() => risolviPenalita('passa')} />
+                      <View style={styles.row}>
+                        <Pressable style={[styles.tab, penalita.tipo === 'obbligo' && styles.tabActive]}
+                          onPress={() => cambiaTipoPenalita('obbligo')} accessibilityRole="button">
+                          <Text style={styles.tabText}>😜 Obbligo</Text>
+                        </Pressable>
+                        <Pressable style={[styles.tab, penalita.tipo === 'segreto' && styles.tabActive]}
+                          onPress={() => cambiaTipoPenalita('segreto')} accessibilityRole="button">
+                          <Text style={styles.tabText}>🕵️ Segreto</Text>
+                        </Pressable>
+                        {filtroAttivo === 'serata' && (
+                          <Pressable style={[styles.tab, penalita.tipo === 'vergogna' && styles.tabActive]}
+                            onPress={() => cambiaTipoPenalita('vergogna')} accessibilityRole="button">
+                            <Text style={styles.tabText}>👑 Vergogna</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                      {penalita.tipo === 'vergogna' && (
+                        <Bottone testo="👑 Apri Ruota della vergogna" colori={['#FF8F00', '#E65100']} piccolo
+                          onPress={() => setScreen('vergogna')} />
+                      )}
+                    </View>
+                  )}
+                </View>
+              )}
+              {!penalita && (
+                <View>
+                  <Bottone testo={`▶️ Gioca round · ${g.nome}`} colori={g.colori}
+                    onPress={() => setScreen(g.id)} />
+                  <Bottone testo={`🏆 ${chi?.name || 'Giocatore'} vince il round`} colori={['#43A047', '#1B5E20']}
+                    onPress={vinciRound} />
+                  <Bottone testo={`😜 ${chi?.name || 'Giocatore'} perde · penalità`} colori={['#E53935', '#B71C1C']}
+                    onPress={perdiRound} />
+                  <View style={styles.row}>
+                    <Pressable style={styles.tab} onPress={passaTurno} accessibilityRole="button">
+                      <Text style={styles.tabText}>⏭ Passa turno</Text>
+                    </Pressable>
+                    <Pressable style={styles.tab} onPress={usaBonus} accessibilityRole="button">
+                      <Text style={styles.tabText}>⭐ Bonus +5</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+              <Bottone testo="🏁 Fine partita · riepilogo" colori={['#263238', '#000000']} piccolo
+                onPress={() => chiudiPartita(partita)} />
+            </View>
+          );
+        })()}
+
+        {screen === 'riepilogo' && (() => {
+          if (!partita) {
+            return (
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🏁 Nessun riepilogo</Text>
+                <Bottone testo="⚡ Sfida rapida" colori={['#E53935', '#B71C1C']} onPress={giocaVeloce} />
+              </View>
+            );
+          }
+          const g = giocoCatalogo(partita.giocoId);
+          const classificaPartita = [...players].sort(
+            (a, b) => (partita.punti[b.id] || 0) - (partita.punti[a.id] || 0));
+          const vincitore = classificaPartita[0];
+          return (
+            <View>
+              <View style={[styles.card, styles.tavoloGioco]}>
+                <Text style={styles.tavoloEmoji}>🏆</Text>
+                <Text style={styles.tavoloTurno}>Vince {vincitore?.name || 'giocatore'}!</Text>
+                <Text style={styles.tavoloSub}>{g.emoji} {g.nome} · {vincitore ? partita.punti[vincitore.id] || 0 : 0} punti</Text>
+              </View>
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>⭐ Riepilogo</Text>
+                {classificaPartita.map((pl, i) => (
+                  <Text key={pl.id} style={[styles.text, notteAttiva && styles.testoNotte]}>
+                    {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} {pl.name}: {partita.punti[pl.id] || 0} punti · 🔥 striscia max {partita.strisceMax[pl.id] || 0}
+                  </Text>
+                ))}
+              </View>
+              <Bottone testo="🔁 Rivincita" colori={['#E53935', '#B71C1C']}
+                onPress={() => avviaPartita(partita.giocoId)} />
+              <Bottone testo="⚡ Nuova sfida" colori={['#0277BD', '#01579B']}
+                onPress={() => { setPartita(null); setPenalita(null); setScreen('modalita'); }} />
+              <Bottone testo="🏠 Home" colori={['#6A1B9A', '#311B92']} piccolo
+                onPress={() => { setPartita(null); setPenalita(null); setScreen('casa'); }} />
+            </View>
+          );
+        })()}
+
         {screen === 'modalita' && (
           <View>
             <Text style={[styles.sectionTitle, notteAttiva && styles.titoloNotte]}>🎮 Scegli la tua modalità</Text>
@@ -5638,7 +6173,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 ['giochi','🎲','Giochi da tavolo','9 giochi veri','#43A047'],
                 ['torneo','🏆','Tornei amichevoli','Corona settimanale','#E53935'],
               ] as [Screen,string,string,string,string][]).map(([dest,emoji,nome,sotto,colore])=>(
-                <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=>setScreen(dest)} accessibilityRole="button">
+                <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=> dest === 'giochi' ? setScreen(dest) : apriPrePartita(dest)} accessibilityRole="button">
                   <Text style={styles.modalitaEmoji}>{emoji}</Text>
                   <Text style={styles.modalitaNome}>{nome}</Text>
                   <Text style={styles.modalitaSub}>{sotto}</Text>
@@ -6218,7 +6753,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                     <Bottone
                       testo={`${g.emoji}\n${g.nome}`}
                       colori={g.colori}
-                      onPress={() => { setScreen(g.id); setObbligo(''); }}
+                      onPress={() => apriPrePartita(g.id)}
                     />
                   </View>
                 ))}
@@ -10257,4 +10792,13 @@ const styles = StyleSheet.create({
   modalitaEmoji: { fontSize:54, textAlign:'center' },
   modalitaNome: { color:'#FFFFFF', fontSize:21, fontWeight:'900', textAlign:'center', marginTop:6 },
   modalitaSub: { color:'#FFFFFF', fontSize:14, fontWeight:'800', textAlign:'center', marginTop:4 },
+  filtroRow: { flexDirection:'row', gap:12, marginBottom:6 },
+  filtroBtn: { flex:1, minHeight:76, borderRadius:22, padding:14, alignItems:'center', justifyContent:'center', backgroundColor:'#FFFFFF', borderWidth:3, borderColor:'#D1C4E9' },
+  filtroBtnAttivo: { backgroundColor:'#6A1B9A', borderColor:'#FFCA28' },
+  filtroNome: { fontSize:21, fontWeight:'900', color:'#311B92', textAlign:'center' },
+  filtroSotto: { fontSize:13, fontWeight:'800', color:'#78909C', textAlign:'center', marginTop:2 },
+  filtroNomeAttivo: { color:'#FFFFFF' },
+  partitaBar: { backgroundColor:'#311B92', borderRadius:20, padding:14, marginBottom:14, borderWidth:3, borderColor:'#FFCA28' },
+  partitaBarText: { color:'#FFFFFF', fontSize:16, fontWeight:'900', textAlign:'center', marginBottom:8 },
+  timerGrande: { fontSize:44, fontWeight:'900', color:'#E53935', textAlign:'center', marginVertical:8 },
 });
