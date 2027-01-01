@@ -139,7 +139,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.2 — IA dado collegata alla funzione bright-function.
+// Versione 0.3.3 — copia-incolla codice creatore/IA ripulito dagli spazi.
 // Home essenziale: Gioca, Giochi, Personalizza, Classifiche,
 // Impostazioni (ingranaggio in alto a destra). Tutto il resto sta
 // in 4 sezioni chiare: Serata, Sfide, Social, Premi. Ogni schermata
@@ -1352,7 +1352,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.2';
+const APP_VERSION = '0.3.3';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2372,10 +2372,10 @@ export default function App() {
           }
           if (typeof data.dadoGelosoAttivo === 'boolean') setDadoGelosoAttivo(data.dadoGelosoAttivo);
           if (typeof data.iaDadoAttiva === 'boolean') setIaDadoAttiva(data.iaDadoAttiva);
-          if (typeof data.iaSupabaseUrl === 'string' && data.iaSupabaseUrl.trim()) setIaSupabaseUrl(data.iaSupabaseUrl.slice(0, 200));
+          if (typeof data.iaSupabaseUrl === 'string' && data.iaSupabaseUrl.trim()) setIaSupabaseUrl(data.iaSupabaseUrl.trim().slice(0, 200));
           if (typeof data.iaChiavePubblica === 'string'
-            && !data.iaChiavePubblica.startsWith('sb_secret')) {
-            setIaChiavePubblica(data.iaChiavePubblica.slice(0, 300));
+            && !data.iaChiavePubblica.trim().startsWith('sb_secret')) {
+            setIaChiavePubblica(data.iaChiavePubblica.trim().slice(0, 300));
           }
           if (typeof data.ultimaAttivitaDado === 'number') setUltimaAttivitaDado(data.ultimaAttivitaDado);
           if (data.worldDone && typeof data.worldDone === 'object') {
@@ -3401,9 +3401,10 @@ export default function App() {
   function apriAreaCreatore() {
     // Codice creatore controllato con impronta numerica, non scritto
     // in chiaro nel codice. Serve solo a nascondere i campi ai clienti.
+    const codice = creatoreCodice.trim();
     let impronta = 2166136261;
-    for (let i = 0; i < creatoreCodice.length; i += 1) {
-      impronta = ((impronta ^ creatoreCodice.charCodeAt(i)) * 16777619) >>> 0;
+    for (let i = 0; i < codice.length; i += 1) {
+      impronta = ((impronta ^ codice.charCodeAt(i)) * 16777619) >>> 0;
     }
     if (impronta === 1754499305) {
       setCreatoreAperto(true);
@@ -5782,7 +5783,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                   </Text>
                   <TextInput
                     value={iaSupabaseUrl}
-                    onChangeText={setIaSupabaseUrl}
+                    onChangeText={(v) => setIaSupabaseUrl(v.trim())}
                     placeholder="https://xxxx.supabase.co"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -5791,7 +5792,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                   />
                   <TextInput
                     value={iaChiavePubblica}
-                    onChangeText={(v) => setIaChiavePubblica(v.startsWith('sb_secret') ? '' : v)}
+                    onChangeText={(v) => { const pulita = v.trim(); setIaChiavePubblica(pulita.startsWith('sb_secret') ? '' : pulita); }}
                     placeholder="Chiave pubblica sb_publishable_…"
                     autoCapitalize="none"
                     autoCorrect={false}
