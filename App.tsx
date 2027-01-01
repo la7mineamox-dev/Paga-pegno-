@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Alert,
+  AppState,
   Animated,
   Easing,
   Image,
@@ -140,6 +142,10 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.5 — modernizzazione: interfaccia pulita, prestazioni
+// fluide (memo, debounce, cache/dedupe rete, animazioni solo attive
+// e ferme con movimento ridotto), sicurezza (mai segreti/log) e
+// accessibilità (etichette, target, contrasto, font scaling).
 // Versione 0.4.4 — controllo remoto regole/punti/giochi senza
 // store: config pubblica Supabase con cache offline, editor solo
 // creatore, validazione con limiti e sicurezze NON modificabili
@@ -1794,7 +1800,39 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.4';
+const APP_VERSION = '0.4.5';
+
+// 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
+// in volo, cache breve risposte IA identiche. Nessun log, nessun
+// segreto: viaggia solo la chiave PUBBLICA Supabase (sb_secret e
+// chiave Gemini restano solo nei secret del server).
+const richiesteInVolo = new Map<string, Promise<Response>>();
+const cacheIaDado = new Map<string, { testo: string; scade: number }>();
+async function fetchConTimeout(
+  url: string, init: RequestInit = {}, timeoutMs = 10000, chiaveDedupe = '',
+): Promise<Response> {
+  const chiave = chiaveDedupe || `${init.method || 'GET'} ${url} ${typeof init.body === 'string' ? init.body : ''}`;
+  const gia = richiesteInVolo.get(chiave);
+  if (gia) return (await gia).clone();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const promessa = fetch(url, { ...init, signal: controller.signal })
+    .finally(() => { clearTimeout(timer); richiesteInVolo.delete(chiave); });
+  richiesteInVolo.set(chiave, promessa);
+  return (await promessa).clone();
+}
+// Movimento ridotto del telefono: animazioni decorative ferme.
+function useMovimentoRidotto() {
+  const [ridotto, setRidotto] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => { if (vivo) setRidotto(!!v); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setRidotto);
+    return () => { vivo = false; sub.remove(); };
+  }, []);
+  return ridotto;
+}
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2213,7 +2251,14 @@ const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urge
 }) {
   const sguardo = useRef(new Animated.Value(0)).current;
   const [palpebre, setPalpebre] = useState(false);
+  const movimentoRidotto = useMovimentoRidotto();
+  const [appAttiva, setAppAttiva] = useState(AppState.currentState === 'active');
   useEffect(() => {
+    const sub = AppState.addEventListener('change', (stato) => setAppAttiva(stato === 'active'));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (movimentoRidotto || !appAttiva) { sguardo.setValue(0); setPalpebre(false); return; }
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(sguardo, { toValue: 1, duration: 1400, useNativeDriver: true }),
       Animated.timing(sguardo, { toValue: -1, duration: 1400, useNativeDriver: true }),
@@ -2226,7 +2271,7 @@ const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urge
       riapri = setTimeout(() => setPalpebre(false), 140);
     }, 2800);
     return () => { loop.stop(); clearInterval(battito); if (riapri) clearTimeout(riapri); };
-  }, [sguardo]);
+  }, [sguardo, movimentoRidotto, appAttiva]);
   const grintoso = urgente || faccia === '😤';
   const festa = ['🏆', '🎉', '🎁', '🤣', '😂'].includes(faccia);
   const dorme = faccia === '😴' || faccia === '🤐';
@@ -2264,7 +2309,7 @@ const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urge
     }} />
   );
   return (
-    <View style={{
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={{
       width: size, height: size, borderRadius: size * 0.22,
       backgroundColor: grintoso ? '#FFE082' : '#FFFFFF',
       borderWidth: Math.max(3, size * 0.045), borderColor: '#263238',
@@ -2290,7 +2335,7 @@ const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urge
 });
 
 // Bottone colorato con gradiente simulato (due toni) ed effetto pressione.
-function Bottone({
+const Bottone = React.memo(function Bottone({
   testo, colori, onPress, piccolo,
 }: {
   testo: string; colori: [string, string]; onPress: () => void; piccolo?: boolean;
@@ -2298,9 +2343,9 @@ function Bottone({
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={6}
+      hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel={testo}
+      accessibilityLabel={testo.replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/gu, '').replace(/\s+/g, ' ').trim() || testo}
       style={({ pressed }) => [
         styles.btn,
         piccolo && styles.btnPiccolo,
@@ -2312,15 +2357,15 @@ function Bottone({
         },
       ]}
     >
-      <Text style={[styles.btnText, piccolo && styles.btnTextPiccolo]}>{testo}</Text>
+      <Text maxFontSizeMultiplier={1.6} style={[styles.btnText, piccolo && styles.btnTextPiccolo]}>{testo}</Text>
     </Pressable>
   );
-}
+});
 
 
 // Impostazioni tipo telefono: lista pulita bianco/nero, righe con
 // icona + nome a sinistra e interruttore SÌ/NO grande a destra.
-function InterruttoreSiNo({
+const InterruttoreSiNo = React.memo(function InterruttoreSiNo({
   value, onChange, disabled,
 }: {
   value: boolean; onChange: (v: boolean) => void; disabled?: boolean;
@@ -2328,6 +2373,7 @@ function InterruttoreSiNo({
   return (
     <Pressable
       disabled={disabled}
+      hitSlop={8}
       onPress={() => onChange(!value)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled: !!disabled }}
@@ -2351,9 +2397,9 @@ function InterruttoreSiNo({
       )}
     </Pressable>
   );
-}
+});
 
-function RigaImpostazione({
+const RigaImpostazione = React.memo(function RigaImpostazione({
   icona, nome, descrizione, valore, onPress, children,
 }: {
   icona: string; nome: string; descrizione?: string; valore?: string;
@@ -2377,6 +2423,7 @@ function RigaImpostazione({
     return (
       <Pressable
         onPress={onPress}
+        hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={valore ? `${nome}: ${valore}` : nome}
         style={({ pressed }) => [styles.impostazioneRiga, pressed && styles.impostazioneRigaPremuta]}
@@ -2386,9 +2433,9 @@ function RigaImpostazione({
     );
   }
   return <View style={styles.impostazioneRiga}>{contenuto}</View>;
-}
+});
 
-function GruppoImpostazioni({
+const GruppoImpostazioni = React.memo(function GruppoImpostazioni({
   titolo, children,
 }: {
   titolo: string; children: React.ReactNode;
@@ -2399,9 +2446,9 @@ function GruppoImpostazioni({
       <View style={styles.impostazioniGruppo}>{children}</View>
     </View>
   );
-}
+});
 
-function OpzioneImpostazione({
+const OpzioneImpostazione = React.memo(function OpzioneImpostazione({
   nome, descrizione, selezionata, onPress,
 }: {
   nome: string; descrizione?: string; selezionata: boolean; onPress: () => void;
@@ -2409,6 +2456,7 @@ function OpzioneImpostazione({
   return (
     <Pressable
       onPress={onPress}
+      hitSlop={6}
       accessibilityRole="radio"
       accessibilityState={{ selected: selezionata }}
       accessibilityLabel={nome}
@@ -2433,10 +2481,11 @@ function OpzioneImpostazione({
       </View>
     </Pressable>
   );
-}
+});
 
 // Pioggia di coriandoli emoji quando scatta obbligo o vittoria.
-function Coriandoli({ burst }: { burst: number }) {
+const Coriandoli = React.memo(function Coriandoli({ burst }: { burst: number }) {
+  const movimentoRidotto = useMovimentoRidotto();
   const anims = useRef(
     Array.from({ length: 18 }, () => ({
       y: new Animated.Value(-60),
@@ -2447,7 +2496,7 @@ function Coriandoli({ burst }: { burst: number }) {
   ).current;
 
   useEffect(() => {
-    if (!burst) return;
+    if (!burst || movimentoRidotto) return;
     anims.forEach((a, i) => {
       a.y.setValue(-60);
       a.rot.setValue(0);
@@ -2461,9 +2510,9 @@ function Coriandoli({ burst }: { burst: number }) {
         }),
       ]).start();
     });
-  }, [burst]);
+  }, [burst, movimentoRidotto]);
 
-  if (!burst) return null;
+  if (!burst || movimentoRidotto) return null;
   return (
     <View pointerEvents="none" style={styles.confettiLayer}>
       {anims.map((a, i) => (
@@ -2482,7 +2531,7 @@ function Coriandoli({ burst }: { burst: number }) {
       ))}
     </View>
   );
-}
+});
 
 const PROVA_GIORNI = 3;
 const PROVA_MS = PROVA_GIORNI * 24 * 60 * 60 * 1000;
@@ -2559,6 +2608,7 @@ export default function App() {
   const [puntiSpesiCarte, setPuntiSpesiCarte] = useState(0);
   const [premiumNow, setPremiumNow] = useState(() => Date.now());
   const [storageReady, setStorageReady] = useState(false);
+  const ultimoSalvataggioRef = useRef('');
   const [burst, setBurst] = useState(0);
 
   // Chat di partita: pannello apribile durante i giochi, chi scrive si
@@ -2580,6 +2630,11 @@ export default function App() {
   const [soundsOn, setSoundsOn] = useState(true);
   const [favoriteGames, setFavoriteGames] = useState<string[]>([]);
   const [gameSearch, setGameSearch] = useState('');
+  const [gameSearchDebounced, setGameSearchDebounced] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setGameSearchDebounced(gameSearch), 250);
+    return () => clearTimeout(t);
+  }, [gameSearch]);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [flyingEmoji, setFlyingEmoji] = useState<
     { id: string; emoji: string; x: number; anim: Animated.Value }[]
@@ -2592,9 +2647,11 @@ export default function App() {
   const diceBounce = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (!premiumTrialStart && !premiumRewardUntil) return;
+    setPremiumNow(Date.now());
     const tick = setInterval(() => setPremiumNow(Date.now()), 60 * 1000);
     return () => clearInterval(tick);
-  }, []);
+  }, [premiumTrialStart, premiumRewardUntil]);
 
   // Timer penalità/riscatto chiaro: a zero niente punizione forzata,
   // restano sempre Passa e riscatto lampo.
@@ -3248,13 +3305,17 @@ export default function App() {
   useEffect(() => {
     if (!storageReady) return;
     // Salvataggio raggruppato: scrivere tutto (foto comprese) a ogni
-    // tasto rallenta il telefono; si salva 350 ms dopo l'ultima modifica.
+    // tasto rallenta il telefono; si salva 700 ms dopo l'ultima
+    // modifica e si salta la scrittura se il contenuto è identico.
     const timerSalvataggio = setTimeout(() => {
-    AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria }),
-    ).catch(() => {});
-    }, 350);
+    const contenuto = JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria });
+    if (contenuto !== ultimoSalvataggioRef.current) {
+      ultimoSalvataggioRef.current = contenuto;
+      AsyncStorage.setItem(STORAGE_KEY, contenuto).catch(() => {
+        ultimoSalvataggioRef.current = '';
+      });
+    }
+    }, 700);
     return () => clearTimeout(timerSalvataggio);
   }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria, storageReady]);
 
@@ -4458,12 +4519,12 @@ export default function App() {
     const chiavePubblica = iaChiavePubblica.trim();
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base)) return null;
     if (!chiavePubblica || chiavePubblica.startsWith('sb_secret')) return null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const chiaveCache = `${tipo}|${testo.slice(0, 200)}|${kidsMode ? 'family' : 'serata'}`;
+    const inCache = cacheIaDado.get(chiaveCache);
+    if (inCache && inCache.scade > Date.now()) return inCache.testo;
     try {
-      const risposta = await fetch(`${base}/functions/v1/bright-function`, {
+      const risposta = await fetchConTimeout(`${base}/functions/v1/bright-function`, {
         method: 'POST',
-        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           apikey: chiavePubblica,
@@ -4477,18 +4538,18 @@ export default function App() {
           mascotte: mascotte.nome,
           bambini: kidsMode,
         }),
-      });
+      }, timeoutMs);
       if (!risposta.ok) return null;
       const dati = await risposta.json().catch(() => null);
       const frase = typeof dati?.testo === 'string'
         ? dati.testo.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300)
         : '';
       if (!frase || analizzaTestoChat(frase, 'forte').trovata) return null;
+      if (cacheIaDado.size > 40) cacheIaDado.clear();
+      cacheIaDado.set(chiaveCache, { testo: frase, scade: Date.now() + 60 * 1000 });
       return frase;
     } catch (e) {
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   }
   // 0.4.3: commento vocale dinamico sugli eventi di partita.
@@ -4982,7 +5043,7 @@ export default function App() {
   }
 
   // --- 2) Città contro città: punti locali su questo telefono ---
-  const classificaCitta = (() => {
+  const classificaCitta = useMemo(() => {
     const mappa = new Map<string, {
       citta: string; giocatori: Player[]; punti: number;
       vittorie: number; obblighi: number; acqua: number;
@@ -5002,7 +5063,7 @@ export default function App() {
       mappa.set(chiave, riga);
     });
     return Array.from(mappa.values()).sort((a, b) => b.punti - a.punti);
-  })();
+  }, [players]);
 
   function scegliCitta(pl: Player, citta: string) {
     aggiorna(pl.id, { city: citta.trim().slice(0, 40) });
@@ -6294,11 +6355,16 @@ export default function App() {
   ];
 
   // Ricerca giochi (anche senza accenti) + solo preferiti con la stella.
-  const giochiFiltrati = GIOCHI.filter((g) => !configRemota.gamesDisabled.includes(g.id)).filter((g) => {
-    if (onlyFavorites && !favoriteGames.includes(g.id)) return false;
-    const cerca = normalizzaPerFiltro(gameSearch.trim());
-    return !cerca || normalizzaPerFiltro(g.nome).includes(cerca);
-  });
+  const giochiFiltrati = useMemo(() => GIOCHI
+    .filter((g) => !configRemota.gamesDisabled.includes(g.id))
+    .filter((g) => {
+      if (onlyFavorites && !favoriteGames.includes(g.id)) return false;
+      const cerca = normalizzaPerFiltro(gameSearchDebounced.trim());
+      return !cerca || normalizzaPerFiltro(g.nome).includes(cerca);
+    }),
+  // GIOCHI è una lista fissa: ricalcola solo se cambiano i filtri.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [configRemota.gamesDisabled, onlyFavorites, favoriteGames, gameSearchDebounced]);
 
   const wheelSpin = wheelRot.interpolate({
     inputRange: [0, 360], outputRange: ['0deg', '360deg'], extrapolate: 'extend',
@@ -6761,26 +6827,25 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
   }, []);
   async function scaricaConfigRemota(manuale = false) {
     if (configInCorso) return;
+    if (!manuale && configUltimoFetch && Date.now() - configUltimoFetch < 5 * 60 * 1000) return;
     if (offlineMode) {
       setConfigStato(`✈️ Offline: uso cache config v${configRemota.version}.`);
       if (manuale) Alert.alert('✈️ Offline', 'Uso la config salvata sul telefono.');
       return;
     }
     const base = iaSupabaseUrl.trim().replace(/\/+$/, '');
-    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base) || !iaChiavePubblica.trim()) {
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base) || !iaChiavePubblica.trim() || iaChiavePubblica.trim().startsWith('sb_secret')) {
       setConfigStato(`Cache config v${configRemota.version}. Server non collegato: manca indirizzo o chiave pubblica nell’area creatore.`);
       if (manuale) Alert.alert('☁️ Non collegato', 'Manca indirizzo o chiave pubblica nell’area creatore. Uso la cache.');
       return;
     }
     setConfigInCorso(true);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const risposta = await fetch(
+      const risposta = await fetchConTimeout(
         `${base}/rest/v1/app_config?id=eq.paga-pegno&select=version,config,updated_at`,
         { headers: { apikey: iaChiavePubblica.trim(),
             Authorization: `Bearer ${iaChiavePubblica.trim()}` },
-          signal: controller.signal });
+          }, 8000);
       if (!risposta.ok) throw new Error(`HTTP ${risposta.status}`);
       const righe = await risposta.json();
       const riga = Array.isArray(righe) ? righe[0] : null;
@@ -6800,7 +6865,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     } catch (e: any) {
       setConfigStato(`⚠️ Server non raggiungibile (${pulisciTestoErrore(e?.message || e)}): uso cache config v${configRemota.version}.`);
       if (manuale) Alert.alert('⚠️ Non scaricata', 'Server o tabella non pronti. Uso la cache salvata: il gioco continua.');
-    } finally { clearTimeout(timer); setConfigInCorso(false); }
+    } finally { setConfigInCorso(false); }
   }
   // Scarica all'apertura (una volta) appena i dati locali sono pronti.
   useEffect(() => {
@@ -6831,7 +6896,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     // policy consigliate il server la rifiuta (giusto così). Mai
     // finto successo: si riporta la risposta vera del server.
     const base = iaSupabaseUrl.trim().replace(/\/+$/, '');
-    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base) || !iaChiavePubblica.trim()) {
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base) || !iaChiavePubblica.trim() || iaChiavePubblica.trim().startsWith('sb_secret')) {
       Alert.alert('☁️ Non collegato', 'Manca indirizzo o chiave pubblica. Usa SQL pronto in Supabase.');
       return;
     }
@@ -6839,14 +6904,14 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       version: Math.max(configBozza.version, configRemota.version + 1) });
     setConfigBozza(cfg); setConfigInCorso(true);
     try {
-      const risposta = await fetch(`${base}/rest/v1/app_config`, {
+      const risposta = await fetchConTimeout(`${base}/rest/v1/app_config`, {
         method: 'POST',
         headers: { apikey: iaChiavePubblica.trim(),
           Authorization: `Bearer ${iaChiavePubblica.trim()}`,
           'Content-Type': 'application/json',
           Prefer: 'resolution=merge-duplicates,return=representation' },
         body: JSON.stringify({ id: 'paga-pegno', version: cfg.version, config: cfg }),
-      });
+      }, 10000, `pubblica-config-${Date.now()}`);
       if (!risposta.ok) {
         const testo = pulisciTestoErrore(await risposta.text().catch(() => ''));
         setConfigStato(`🔒 Server ha rifiutato la scrittura (HTTP ${risposta.status}). Pubblica con SQL in Supabase: è la via sicura.`);
@@ -6877,12 +6942,12 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       return;
     }
     try {
-      const risposta = await fetch(endpoint, {
+      const risposta = await fetchConTimeout(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ app: 'paga-pegno', versione: APP_VERSION,
           inviato: Date.now(), aggregati: analytics,
           eventi: codaTelemetria, errori: erroriLocali }),
-      });
+      }, 10000);
       if (!risposta.ok) throw new Error(`HTTP ${risposta.status}`);
       setCodaTelemetria([]);
       setTelemetriaStato(`✅ Telemetria anonima inviata davvero (${new Date().toLocaleTimeString('it-IT')}).`);
@@ -6936,7 +7001,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       Alert.alert('☁️ Cloud spento', 'Il creatore può accendere l’anteprima cloud. Intanto usa il codice backup.');
       return;
     }
-    if (!iaSupabaseUrl.trim() || !iaChiavePubblica.trim()) {
+    if (!iaSupabaseUrl.trim() || !iaChiavePubblica.trim() || iaChiavePubblica.trim().startsWith('sb_secret')) {
       Alert.alert('☁️ Cloud non collegato', 'Manca indirizzo o chiave pubblica nell’area creatore. Nessun finto salvataggio.');
       return;
     }
@@ -12016,7 +12081,7 @@ const styles = StyleSheet.create({
   impostazioniSottotitolo: { fontSize: 16, color: '#424242', marginBottom: 20, lineHeight: 22, paddingHorizontal: 4, },
   impostazioniGruppoWrap: { marginBottom: 24},
   impostazioniGruppoTitolo: {
-    fontSize: 14, fontWeight: '900', color: '#616161',
+    fontSize: 15, fontWeight: '900', color: '#37474F',
     textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10, marginLeft: 6,
   },
   impostazioniGruppo: {
@@ -12038,10 +12103,10 @@ const styles = StyleSheet.create({
   impostazioneTesti: { flex: 1 },
   impostazioneNome: { fontSize: 19, fontWeight: '800', color: '#000000' },
   impostazioneNomeOn: { color: '#FFFFFF' },
-  impostazioneDescrizione: { fontSize: 14, color: '#616161', marginTop: 2, lineHeight: 19 },
+  impostazioneDescrizione: { fontSize: 15, color: '#37474F', marginTop: 2, lineHeight: 19 },
   impostazioneDescrizioneOn: { color: '#E0E0E0' },
   impostazioneValore: { fontSize: 16, fontWeight: '700', color: '#424242', maxWidth: 130, textAlign: 'right' },
-  impostazioneFreccia: { fontSize: 34, lineHeight: 36, fontWeight: '300', color: '#9E9E9E' },
+  impostazioneFreccia: { fontSize: 34, lineHeight: 36, fontWeight: '600', color: '#424242' },
   impostazioneOpzione: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingVertical: 14, paddingHorizontal: 20, paddingLeft: 78, minHeight: 62,
@@ -12121,7 +12186,7 @@ const styles = StyleSheet.create({
   avatarPickActive: { borderColor: '#FF9800', backgroundColor: '#FFF3E0' },
   avatarPickText: { fontSize: 28 },
   colorPick: {
-    width: 38, height: 38, borderRadius: 19,
+    width: 48, height: 48, borderRadius: 19,
     borderWidth: 3, borderColor: '#FFFFFF',
   },
   colorPickActive: { borderColor: '#263238' },
@@ -12288,7 +12353,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', backgroundColor: '#FFF8E1', borderRadius: 16,
     borderWidth: 2, borderColor: '#FFC107', paddingVertical: 8, paddingHorizontal: 12, margin: 4,
   },
-  giftName: { fontSize: 13, fontWeight: '900', color: '#E65100' },
+  giftName: { fontSize: 14, fontWeight: '900', color: '#E65100' },
   chatBubbleGift: { fontSize: 30, fontWeight: '900', color: '#6A1B9A' },
   chatFab: {
     position: 'absolute', right: 28, bottom: 36, zIndex: 50, minHeight: 62, justifyContent: 'center',
@@ -12328,8 +12393,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start', maxWidth: '86%', borderWidth: 1, borderColor: '#FFE0B2',
   },
   chatBubbleMine: { alignSelf: 'flex-end', backgroundColor: '#F3E5F5', borderColor: '#CE93D8' },
-  chatBubbleName: { fontSize: 13, fontWeight: '800', color: '#78909C' },
-  chatBubbleBio: { fontSize: 13, fontStyle: 'italic', fontWeight: '700', color: '#8E24AA' },
+  chatBubbleName: { fontSize: 14, fontWeight: '800', color: '#37474F' },
+  chatBubbleBio: { fontSize: 14, fontStyle: 'italic', fontWeight: '700', color: '#8E24AA' },
   chatBubbleText: { fontSize: 18, color: '#263238', fontWeight: '700' },
   chatBubbleEmoji: { fontSize: 44 },
   chatWarn: {
@@ -12337,7 +12402,7 @@ const styles = StyleSheet.create({
     borderColor: '#FF9800', padding: 14, marginVertical: 8,
     fontSize: 16, fontWeight: '800', color: '#E65100',
   },
-  chatModText: { fontSize: 13, fontWeight: '900', color: '#880E4F', paddingVertical: 4 },
+  chatModText: { fontSize: 14, fontWeight: '900', color: '#880E4F', paddingVertical: 4 },
   emojiBtn: {
     backgroundColor: '#FFF3E0', borderRadius: 16, padding: 10,
     borderBottomWidth: 4, borderBottomColor: '#FFB74D',
@@ -12498,11 +12563,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4, alignItems: 'center',
   },
   gameChestRibbonDone: { backgroundColor: '#43A047' },
-  gameChestRibbonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', textAlign: 'center' },
+  gameChestRibbonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900', textAlign: 'center' },
   gameChestEmoji: { fontSize: 44, marginTop: 8 },
   gameChestIcon: { fontSize: 24, marginTop: -8 },
   gameChestName: { fontSize: 14, fontWeight: '900', color: '#263238', textAlign: 'center', marginTop: 4 },
-  gameChestWhen: { fontSize: 13, fontWeight: '900', color: '#E65100', textAlign: 'center' },
+  gameChestWhen: { fontSize: 14, fontWeight: '900', color: '#E65100', textAlign: 'center' },
   gameGround: {
     height: 16, borderRadius: 999, backgroundColor: '#2E7D32', marginTop: 16,
     borderTopWidth: 5, borderTopColor: '#66BB6A',
@@ -12575,7 +12640,7 @@ const styles = StyleSheet.create({
     borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2,
     borderWidth: 2, borderColor: '#FFFFFF',
   },
-  personalizzaBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  personalizzaBadgeText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   personalizzaInUso: {
     backgroundColor: '#FFF8E1', borderRadius: 18, padding: 16, marginBottom: 10,
     borderWidth: 3, borderColor: '#FFCA28', alignItems: 'center',
@@ -12594,14 +12659,14 @@ const styles = StyleSheet.create({
     borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3,
     borderWidth: 2, borderColor: '#F9A825',
   },
-  cartaInUsoRibbonText: { fontSize: 12, fontWeight: '900', color: '#4E342E' },
+  cartaInUsoRibbonText: { fontSize: 13, fontWeight: '900', color: '#4E342E' },
   cartaCollezioneTag: {
     alignSelf: 'flex-start', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3,
     marginBottom: 6, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)',
   },
-  cartaCollezioneTagText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  cartaCollezioneTagText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   cartaNome: { color: '#FFFFFF', fontSize: 21, fontWeight: '900', textAlign: 'center' },
-  cartaRarita: { color: '#FFECB3', fontSize: 13, fontWeight: '900', textAlign: 'center', marginBottom: 8 },
+  cartaRarita: { color: '#FFF8E1', fontSize: 14, fontWeight: '900', textAlign: 'center', marginBottom: 8 },
   cartaAnteprimaDado: {
     height: 92, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
     marginBottom: 10, position: 'relative',
@@ -12616,7 +12681,7 @@ const styles = StyleSheet.create({
   cartaAnteprimaSfondoEmoji: { fontSize: 40, marginTop: 18 },
   cartaAnteprimaDecorazione: { fontSize: 13, textAlign: 'center', marginTop: 2 },
   cartaStatRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  cartaStatNome: { color: '#FFFFFF', fontSize: 13, fontWeight: '900', width: 52 },
+  cartaStatNome: { color: '#FFFFFF', fontSize: 14, fontWeight: '900', width: 52 },
   cartaStatBarre: { flexDirection: 'row', gap: 3, flex: 1 },
   cartaStatBarra: { flex: 1, height: 10, borderRadius: 3, backgroundColor: 'rgba(0,0,0,0.35)' },
   cartaStatBarraPiena: { backgroundColor: '#FFEB3B' },
@@ -12632,7 +12697,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cartaProgressoFill: { height: 16, borderRadius: 999, backgroundColor: '#FFCA28' },
-  cartaProgressoText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  cartaProgressoText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   cartaUsaBtn: {
     backgroundColor: '#1E88E5', borderRadius: 14, paddingVertical: 10,
     alignItems: 'center', marginBottom: 8,
