@@ -140,9 +140,12 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.4 — bottoni e schede staccati dai bordi del telefono:
-// margine laterale unico 20, pannelli chat/tutorial rientrati,
-// griglie giochi ridotte per telefoni stretti, safe-area sopra/sotto.
+// Versione 0.3.5 — voce del dado più umana: migliore voce italiana
+// naturale del telefono (cache), tono/ritmo umani con piccole
+// variazioni, testo pulito prima di parlare (niente emoji/markdown,
+// numeri in parole, pause naturali, frasi corte).
+// Margini 0.3.4 invariati: margine laterale unico 20, pannelli
+// chat/tutorial rientrati, griglie per telefoni stretti, safe-area.
 // Home essenziale: Gioca, Giochi, Personalizza, Classifiche,
 // Impostazioni (ingranaggio in alto a destra). Tutto il resto sta
 // in 4 sezioni chiare: Serata, Sfide, Social, Premi. Ogni schermata
@@ -1355,7 +1358,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.4';
+const APP_VERSION = '0.3.5';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -1429,101 +1432,270 @@ const WHEEL_COLORS = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#00ACC1', '#1
 
 // Voce del dado/mascotte: come un UMANO che parla e scherza —
 // naturale, chiara e comica, mai robotica e mai vocina stridula.
-// 1) Scegliamo la voce italiana più naturale disponibile sul
-//    telefono (qualità Enhanced/naturale, italiano d'Italia).
-// 2) Tono e ritmo umani, con piccole variazioni di espressione:
+// Onestà: la voce è quella del telefono (TTS di sistema, gratis):
+// scegliamo la migliore italiana disponibile e la facciamo parlare
+// bene, ma non è una voce registrata né un attore.
+// 1) Voce italiana più naturale sul telefono, cercata una volta e
+//    tenuta in cache (Enhanced/natural/neural, it-IT preferito).
+// 2) Tono e ritmo umani, piccole variazioni per umore e frase:
 //    festa, urgenza ("Dai, sbrigati!") o scherzo tranquillo.
-// 3) Pause vere tra una frase e l'altra: ogni frase viene detta
-//    separata, come fa una persona, non tutto d'un fiato.
-let voceItalianaId: string | undefined;
-let voceItalianaNome = '';
-let voceItalianaCercata = false;
-// Voci del dado a scelta (uomo/donna/bambino buffo/nonno): tono e
-// ritmo diversi sulla voce italiana più naturale del telefono. Se
-// il telefono ha più voci italiane, ogni personaggio ne usa una
-// diversa; la voce resta umana, chiara e comica, mai robotica.
+// 3) Testo pulito prima di parlare: via emoji e markdown, numeri
+//    in parole, nomi leggibili, punteggiatura con pause vere.
+// 4) Frasi corte in coda, una alla volta, come una persona.
 type VoceDado = { id: string; nome: string; emoji: string; pitch: number; rate: number; descrizione: string };
+// Personaggi con differenze piccole e umane: niente pitch estremi
+// (prima bambino/nonno arrivavano a toni da cartone/robot).
 const VOCI_DADO: VoceDado[] = [
-  { id: 'uomo', nome: 'Uomo', emoji: '🧔', pitch: 0.92, rate: 0.98, descrizione: 'Voce da amico al tavolo, calda e sicura' },
-  { id: 'donna', nome: 'Donna', emoji: '👩', pitch: 1.22, rate: 1.0, descrizione: 'Voce allegra e luminosa, risate assicurate' },
-  { id: 'bambino', nome: 'Bambino buffo', emoji: '🧒', pitch: 1.48, rate: 1.04, descrizione: 'Vocina buffa e dispettosa, ma sempre chiara' },
-  { id: 'nonno', nome: 'Nonno', emoji: '👴', pitch: 0.76, rate: 0.86, descrizione: 'Voce da nonno saggio che scherza con calma' },
+  { id: 'uomo', nome: 'Uomo', emoji: '🧔', pitch: 0.97, rate: 0.96, descrizione: 'Voce da amico al tavolo, calda e sicura' },
+  { id: 'donna', nome: 'Donna', emoji: '👩', pitch: 1.07, rate: 0.98, descrizione: 'Voce allegra e luminosa, risate assicurate' },
+  { id: 'bambino', nome: 'Bambino buffo', emoji: '🧒', pitch: 1.22, rate: 1.0, descrizione: 'Vocina buffa e dispettosa, ma sempre chiara' },
+  { id: 'nonno', nome: 'Nonno', emoji: '👴', pitch: 0.89, rate: 0.9, descrizione: 'Voce da nonno saggio che scherza con calma' },
 ];
 let voceDadoSceltaId = 'uomo';
-let vociItalianeIds: string[] = [];
-function cercaVoceItaliana() {
-  if (voceItalianaCercata) return;
-  voceItalianaCercata = true;
-  try {
-    Speech.getAvailableVoicesAsync()
-      .then((voci) => {
-        const italiane = (voci || []).filter(
-          (v: any) => v && typeof v.language === 'string'
-            && v.language.toLowerCase().startsWith('it'),
-        );
-        // Punteggio "umanità": Enhanced e nomi naturali/neural/premium
-        // valgono di più; italiano d'Italia (it-IT) preferito.
-        const punteggio = (v: any) => {
-          const nome = String(v.name || '').toLowerCase();
-          const id = String(v.identifier || '').toLowerCase();
-          let punti = 0;
-          if (v.quality === 'Enhanced') punti += 40;
-          if (/natural|neural|premium|enhanced|wavenet|studio/.test(nome + ' ' + id)) punti += 30;
-          if (String(v.language).toLowerCase() === 'it-it') punti += 20;
-          if (/compact|robot|eloquence|espeak/.test(nome + ' ' + id)) punti -= 25;
-          return punti;
-        };
-        const ordinate = [...italiane].sort((a, b) => punteggio(b) - punteggio(a));
-        vociItalianeIds = ordinate.map((v: any) => v.identifier).filter(Boolean);
-        const migliore = ordinate[0];
-        if (migliore && migliore.identifier) {
-          voceItalianaId = migliore.identifier;
-          voceItalianaNome = String(migliore.name || '');
-        }
-      })
-      .catch(() => {});
-  } catch (e) {}
+let voceItalianaId: string | undefined;
+let voceItalianaNome = '';
+let ricercaVoceItaliana: Promise<void> | null = null;
+let voceItalianaPronta = false;
+function cercaVoceItaliana(): Promise<void> {
+  if (ricercaVoceItaliana) return ricercaVoceItaliana;
+  ricercaVoceItaliana = (async () => {
+    try {
+      const voci = await Speech.getAvailableVoicesAsync();
+      const italiane = (voci || []).filter(
+        (v: any) => v && typeof v.language === 'string'
+          && v.language.toLowerCase().replace('_', '-').startsWith('it'),
+      );
+      // Punteggio "umanità": Enhanced e nomi naturali/neural/premium
+      // valgono di più; italiano d'Italia (it-IT) preferito; voci
+      // compatte/robotiche penalizzate. A pari punti vince la prima.
+      const punteggio = (v: any) => {
+        const nome = String(v.name || '').toLowerCase();
+        const id = String(v.identifier || '').toLowerCase();
+        const tutto = nome + ' ' + id;
+        let punti = 0;
+        if (v.quality === 'Enhanced') punti += 50;
+        if (/natural|neural|premium|enhanced|wavenet|studio|high.?quality/.test(tutto)) punti += 35;
+        if (String(v.language).toLowerCase().replace('_', '-') === 'it-it') punti += 25;
+        if (/local/.test(tutto)) punti += 4; // parte subito, anche offline
+        if (/compact|robot|eloquence|espeak|low.?quality/.test(tutto)) punti -= 45;
+        return punti;
+      };
+      const ordinate = [...italiane].sort((a, b) => punteggio(b) - punteggio(a));
+      const migliore = ordinate[0];
+      if (migliore && migliore.identifier) {
+        voceItalianaId = migliore.identifier;
+        voceItalianaNome = String(migliore.name || '');
+      }
+    } catch (e) {
+      // Nessuna voce elencata: il telefono userà la sua predefinita.
+    }
+    voceItalianaPronta = true;
+  })();
+  return ricercaVoceItaliana;
 }
+// Precarica la scelta voce all'avvio: la prima battuta usa già la
+// voce migliore, senza aspettare.
+cercaVoceItaliana();
+
+// Numeri in parole italiane (0-999): "3 shot su 4" letto come
+// "tre shot su quattro" suona umano; cifre grandi restano cifre,
+// il TTS le legge bene da solo.
+function numeroInParole(n: number): string {
+  const unita = ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove',
+    'dieci', 'undici', 'dodici', 'tredici', 'quattordici', 'quindici', 'sedici',
+    'diciassette', 'diciotto', 'diciannove'];
+  const decine = ['', '', 'venti', 'trenta', 'quaranta', 'cinquanta', 'sessanta', 'settanta', 'ottanta', 'novanta'];
+  if (n < 20) return unita[n];
+  if (n < 100) {
+    const d = Math.floor(n / 10);
+    const u = n % 10;
+    if (!u) return decine[d];
+    // ventuno, ventotto, trentuno... la vocale finale cade.
+    const base = (u === 1 || u === 8) ? decine[d].slice(0, -1) : decine[d];
+    return base + unita[u];
+  }
+  const c = Math.floor(n / 100);
+  const resto = n % 100;
+  const testa = c === 1 ? 'cento' : unita[c] + 'cento';
+  if (!resto) return testa;
+  // centotto, centottanta: "cento" perde la o davanti a o- (centouno resta).
+  const restoParola = numeroInParole(resto);
+  return (restoParola.startsWith('o') ? testa.slice(0, -1) : testa) + restoParola;
+}
+
+// Testo pronto da DIRE, non da leggere: via emoji/markdown/simboli,
+// numeri e nomi in forma parlata, punteggiatura per le pause.
+function testoPerVoce(testo: string, locale = 'it-IT'): string {
+  const italiano = locale.toLowerCase().startsWith('it');
+  let t = String(testo || '');
+  // Markdown: link/immagini tengono solo il testo, via formattazioni.
+  t = t.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
+    .replace(/\S+@\S+\.\S+/g, italiano ? ' email ' : ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`~#>]/g, ' ');
+  // Emoji e simboli grafici: mai detti a voce.
+  t = t.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, ' ')
+    .replace(/[\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]/g, ' ');
+  if (italiano) {
+    // Orari e punteggi "2v2" in forma parlata, prima dei numeri.
+    t = t.replace(/\b(\d{1,2}):(\d{2})\b/g, (_m, h, min) =>
+      Number(min) === 0
+        ? `ore ${numeroInParole(Number(h))}`
+        : `ore ${numeroInParole(Number(h))} e ${numeroInParole(Number(min))}`)
+      .replace(/\b(\d+)\s*[vV]\s*(\d+)\b/g, (_m, a, b) =>
+        `${Number(a) <= 999 ? numeroInParole(Number(a)) : a} contro ${Number(b) <= 999 ? numeroInParole(Number(b)) : b}`)
+      .replace(/\b([1-9]|10)°/g, (_m, n) =>
+        ['primo', 'secondo', 'terzo', 'quarto', 'quinto', 'sesto', 'settimo', 'ottavo', 'nono', 'decimo'][Number(n) - 1])
+      .replace(/\b1ª/g, 'prima').replace(/\b2ª/g, 'seconda').replace(/\b3ª/g, 'terza')
+      // Decimali all'italiana: 2,99 -> due virgola novantanove.
+      .replace(/\b(\d{1,3}),(\d{1,3})\b/g, (_m, a, b) =>
+        `${numeroInParole(Number(a))} virgola ${numeroInParole(Number(b))}`)
+      // Numeri interi fino a 999 in parole.
+      .replace(/\b\d{1,3}\b/g, (m) => numeroInParole(Number(m)));
+    // Abbreviazioni dette per intero.
+    t = t.replace(/\bsig\.ra\b/gi, 'signora').replace(/\bsig\./gi, 'signor')
+      .replace(/\bdott\./gi, 'dottor').replace(/\bprof\./gi, 'professor')
+      .replace(/\becc\./gi, 'eccetera').replace(/\bes\./gi, 'per esempio');
+  }
+  // Simboli detti come parole (o pausa), mai letti come segni.
+  t = t.replace(/%/g, italiano ? ' percento ' : ' percent ')
+    .replace(/€/g, ' euro ').replace(/\$/g, italiano ? ' dollari ' : ' dollars ')
+    .replace(/&/g, italiano ? ' e ' : ' and ')
+    .replace(/\+/g, italiano ? ' più ' : ' plus ')
+    .replace(/=/g, italiano ? ' uguale ' : ' equals ')
+    .replace(/[•·|/\\]/g, ', ')
+    .replace(/[@#^]/g, ' ')
+    .replace(/[()[\]{}<>«»"]/g, ', ');
+  // Nomi leggibili: MAIUSCOLO intero detto normale (non lettera per
+  // lettera), trattini/underscore come spazio, lettere e cifre staccate.
+  t = t.replace(/\b[A-ZÀ-Þ]{3,}\b/g, (m) =>
+    ['IA', 'AI', 'TV', 'DJ'].includes(m) ? m : m.charAt(0) + m.slice(1).toLowerCase())
+    .replace(/([A-Za-zÀ-ÿ])[-_]([A-Za-zÀ-ÿ])/g, '$1 $2')
+    .replace(/([A-Za-zÀ-ÿ])(\d)/g, '$1 $2')
+    .replace(/(\d)([A-Za-zÀ-ÿ])/g, '$1 $2');
+  if (italiano) {
+    // Cifre liberate dai nomi (Sara2 -> Sara due) dette in parole.
+    t = t.replace(/\b\d{1,3}\b/g, (m) => numeroInParole(Number(m)));
+  }
+  // Risate e lettere allungate in forma parlata: ahahah -> ah ah ah.
+  t = t.replace(/\b(?:ah){2,}h?\b/gi, 'ah ah ah')
+    .replace(/\b(?:eh){2,}h?\b/gi, 'eh eh eh')
+    .replace(/([A-Za-zÀ-ÿ])\1{2,}/g, '$1$1');
+  // Punteggiatura da pausa vera: niente !!! o ???, spazi giusti.
+  t = t.replace(/\.{3,}/g, '…')
+    .replace(/!{2,}/g, '!').replace(/\?{2,}/g, '?')
+    .replace(/\s+([,.!?;:…])/g, '$1')
+    .replace(/([,.!?;:])([A-Za-zÀ-ÿ])/g, '$1 $2')
+    .replace(/,\s*,+/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[,;:\s]+/, '');
+  if (t && !/[.!?…]$/.test(t)) t += '.';
+  return t;
+}
+
+// Frasi corte da dire una alla volta: le lunghe si spezzano alle
+// virgole, così il dado respira come una persona.
+function frasiPerVoce(testo: string, locale = 'it-IT'): string[] {
+  const pulito = testoPerVoce(testo, locale);
+  if (!pulito) return [];
+  const frasi = pulito.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g)
+    ?.map((f) => f.trim()).filter(Boolean) || [pulito];
+  const corte: string[] = [];
+  frasi.forEach((frase) => {
+    let resto = frase;
+    while (resto.length > 90) {
+      const taglio = Math.max(
+        resto.lastIndexOf(', ', 90), resto.lastIndexOf('; ', 90),
+        resto.lastIndexOf(': ', 90),
+      );
+      if (taglio < 30) break;
+      corte.push(resto.slice(0, taglio + 1).trim());
+      resto = resto.slice(taglio + 1).trim();
+    }
+    if (resto) corte.push(resto);
+  });
+  return corte;
+}
+
 type EspressioneVoce = 'scherzo' | 'festa' | 'urgente' | 'calma';
+let parlaToken = 0;
 function parla(
   testo: string,
   comica = true,
   locale = 'it-IT',
   espressione: EspressioneVoce = 'scherzo',
 ) {
-  try {
-    cercaVoceItaliana();
-    Speech.stop();
-    // Espressioni umane: piccole variazioni, mai effetto robot/cartone.
-    const stile = !comica || espressione === 'calma'
-      ? { rate: 0.94, pitch: 1.0 }
-      : espressione === 'urgente'
-        ? { rate: 1.04, pitch: 1.16 }
-        : espressione === 'festa'
-          ? { rate: 1.0, pitch: 1.14 }
-          : { rate: 0.97, pitch: 1.08 };
-    // Pause naturali: una frase alla volta, in coda, come una persona.
-    const frasi = String(testo)
-      .replace(/\s+/g, ' ')
-      .match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g)
-      ?.map((f) => f.trim())
-      .filter(Boolean) || [testo];
-    const personaggio = VOCI_DADO.find((v) => v.id === voceDadoSceltaId) || VOCI_DADO[0];
-    const indiceVoce = Math.max(0, VOCI_DADO.findIndex((v) => v.id === personaggio.id));
-    const voceScelta = vociItalianeIds.length
-      ? vociItalianeIds[indiceVoce % vociItalianeIds.length]
-      : voceItalianaId;
-    frasi.forEach((frase) => {
-      Speech.speak(frase, {
-        language: locale,
-        voice: locale.toLowerCase().startsWith('it') ? voceScelta : undefined,
-        rate: Math.min(1.25, Math.max(0.7, stile.rate * personaggio.rate)),
-        pitch: Math.min(1.9, Math.max(0.6, stile.pitch * personaggio.pitch)),
-      });
-    });
-  } catch (e) {
-    // La voce è un extra: se non parte, il gioco continua.
+  const token = ++parlaToken;
+  // Voce già in cache: parla subito, in ordine con i jingle che
+  // seguono in coda. Solo la primissima battuta aspetta (poco) la
+  // ricerca voce, così non parte con la voce robotica di ripiego.
+  if (!voceItalianaPronta) {
+    Promise.race([
+      cercaVoceItaliana(),
+      new Promise((r) => setTimeout(r, 700)),
+    ]).then(() => {
+      if (token === parlaToken) parlaOra(testo, comica, locale, espressione);
+    }).catch(() => {});
+    return;
   }
+  parlaOra(testo, comica, locale, espressione);
+}
+function parlaOra(
+  testo: string,
+  comica: boolean,
+  locale: string,
+  espressione: EspressioneVoce,
+) {
+    try {
+      Speech.stop();
+      // Espressioni umane: variazioni piccole, mai effetto robot.
+      const stile = !comica || espressione === 'calma'
+        ? { rate: 0.93, pitch: 0.99 }
+        : espressione === 'urgente'
+          ? { rate: 1.04, pitch: 1.06 }
+          : espressione === 'festa'
+            ? { rate: 1.0, pitch: 1.05 }
+            : { rate: 0.97, pitch: 1.02 };
+      const personaggio = VOCI_DADO.find((v) => v.id === voceDadoSceltaId) || VOCI_DADO[0];
+      const frasi = frasiPerVoce(testo, locale);
+      let ripiegoUsato = false;
+      frasi.forEach((frase, idx) => {
+        // Prosodia frase per frase: domande un filo più alte,
+        // esclamazioni vivaci, puntini più lenti; micro-variazione
+        // alternata così non suona tutto uguale e piatto.
+        const variaPitch = [0, 0.015, -0.01, 0.01][idx % 4];
+        const variaRate = [0, -0.01, 0.01, 0][idx % 4];
+        const pitchFrase = frase.endsWith('?') ? 0.03
+          : frase.endsWith('!') ? 0.02
+            : frase.endsWith('…') ? -0.01 : 0;
+        const rateFrase = frase.endsWith('…') ? -0.03
+          : frase.endsWith('!') ? 0.01 : 0;
+        const opzioni = {
+          language: locale,
+          voice: locale.toLowerCase().startsWith('it') ? voceItalianaId : undefined,
+          rate: Math.min(1.08, Math.max(0.86, stile.rate * personaggio.rate + variaRate + rateFrase)),
+          pitch: Math.min(1.32, Math.max(0.84, stile.pitch * personaggio.pitch + variaPitch + pitchFrase)),
+          volume: 1,
+        };
+        Speech.speak(frase, {
+          ...opzioni,
+          onError: () => {
+            // Voce scelta non partita: riprova una volta con la
+            // voce predefinita del telefono, mai in silenzio.
+            if (ripiegoUsato || !opzioni.voice) return;
+            ripiegoUsato = true;
+            try {
+              Speech.speak(frase, { ...opzioni, voice: undefined });
+            } catch (e) {}
+          },
+        });
+      });
+    } catch (e) {
+      // La voce è un extra: se non parte, il gioco continua.
+    }
 }
 
 function caso<T>(arr: T[]): T {
@@ -2528,17 +2700,31 @@ export default function App() {
   function suono(tipo: 'ruota' | 'vittoria' | 'pegno' | 'fatto' | 'musica' | 'dadi') {
     if (!soundsOn) return;
     const effetti: Record<string, { vibra: number[]; jingle: string; pitch: number }> = {
-      ruota: { vibra: [0, 60, 60, 60, 60, 60, 60, 140], jingle: 'Tic tic tic tic… taaa!', pitch: 1.5 },
-      vittoria: { vibra: [0, 120, 70, 120, 70, 260], jingle: 'Ta ta ta taaa! Campione!', pitch: 1.45 },
-      pegno: { vibra: [0, 200, 90, 200], jingle: 'Oh oh… paga pegno!', pitch: 0.85 },
-      fatto: { vibra: [0, 90, 60, 90, 60, 180], jingle: 'Bravo, bravo, bravo!', pitch: 1.4 },
-      musica: { vibra: [0, 90, 70, 90, 70, 90, 70, 220], jingle: 'La la la, chi perde paga pegno, la la la!', pitch: 1.35 },
-      dadi: { vibra: [0, 50, 50, 50, 50, 110], jingle: 'Toc toc toc!', pitch: 1.5 },
+      ruota: { vibra: [0, 60, 60, 60, 60, 60, 60, 140], jingle: 'Tic tic tic tic… taaa!', pitch: 1.16 },
+      vittoria: { vibra: [0, 120, 70, 120, 70, 260], jingle: 'Ta ta ta taaa! Campione!', pitch: 1.14 },
+      pegno: { vibra: [0, 200, 90, 200], jingle: 'Oh oh… paga pegno!', pitch: 0.94 },
+      fatto: { vibra: [0, 90, 60, 90, 60, 180], jingle: 'Bravo, bravo, bravo!', pitch: 1.12 },
+      musica: { vibra: [0, 90, 70, 90, 70, 90, 70, 220], jingle: 'La la la, chi perde paga pegno, la la la!', pitch: 1.1 },
+      dadi: { vibra: [0, 50, 50, 50, 50, 110], jingle: 'Toc toc toc!', pitch: 1.16 },
     };
     const e = effetti[tipo];
     try {
       Vibration.vibrate(e.vibra);
-      Speech.speak(e.jingle, { language: 'it-IT', rate: 1.12, pitch: e.pitch });
+      const dìJingle = () => {
+        try {
+          Speech.speak(testoPerVoce(e.jingle), {
+            language: 'it-IT', voice: voceItalianaId, rate: 1.0, pitch: e.pitch, volume: 1,
+          });
+        } catch (err) {}
+      };
+      // In coda dopo l'annuncio, anche se la voce si sta caricando.
+      if (voceItalianaPronta) dìJingle();
+      else {
+        Promise.race([
+          cercaVoceItaliana(),
+          new Promise((r) => setTimeout(r, 700)),
+        ]).then(dìJingle).catch(() => {});
+      }
     } catch (err) {
       // I suoni sono un extra: se non partono, il gioco continua.
     }
