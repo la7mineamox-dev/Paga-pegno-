@@ -12,7 +12,8 @@
     "expo-speech-recognition": "3.1.3",
     "expo-status-bar": "~3.0.0",
     "react": "19.1.0",
-    "react-native": "0.81.5"
+    "react-native": "0.81.5",
+    "react-native-svg": "15.12.1"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
@@ -25,5 +26,5 @@
     "android": "expo start --android",
     "start": "expo start"
   },
-  "version": "0.4.7"
+  "version": "0.4.8"
 }

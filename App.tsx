@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Alert,
@@ -26,6 +26,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 // ============================================================
 // Paga Pegno! — app vera, un telefono a turno.
@@ -228,6 +229,9 @@ async function decifraBackup(codice: string, password: string): Promise<string> 
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.8 — dadi vettoriali ultra-dettagliati SVG:
+// gradienti, ombre, luci e texture per stile, nitidi a ogni
+// dimensione (scalabili, niente raster sfocato), memoizzati.
 // Versione 0.4.7 — modernizzazione: alto contrasto, lettore
 // schermo, blocco biometrico se disponibile, dati sensibili in
 // SecureStore e backup cifrato con password (ChaCha20+SHA-256).
@@ -1146,16 +1150,18 @@ const OBBLIGHI_SPECIALI = [
 type StileDado = {
   id: string; nome: string; emoji: string;
   bg: string; bordo: string; faccia: string; gratis?: boolean;
+  luce: string; ombra: string; accento: string;
+  texture: 'liscia' | 'oro' | 'neon' | 'arcobaleno' | 'diamante' | 'fuoco' | 'oceano' | 'galassia';
 };
 const STILI_DADI: StileDado[] = [
-  { id: 'classico', nome: 'Classico', emoji: '🎲', bg: '#FFFFFF', bordo: '#263238', faccia: '#263238', gratis: true },
-  { id: 'oro-campione', nome: 'Oro campione', emoji: '👑', bg: '#FFF8E1', bordo: '#FF8F00', faccia: '#E65100' },
-  { id: 'neon-party', nome: 'Neon party', emoji: '💜', bg: '#311B92', bordo: '#E040FB', faccia: '#FFEB3B' },
-  { id: 'arcobaleno', nome: 'Arcobaleno', emoji: '🌈', bg: '#FCE4EC', bordo: '#D81B60', faccia: '#6A1B9A' },
-  { id: 'diamante', nome: 'Diamante', emoji: '💎', bg: '#E1F5FE', bordo: '#039BE5', faccia: '#01579B' },
-  { id: 'fuoco', nome: 'Fuoco', emoji: '🔥', bg: '#3E2723', bordo: '#FF5722', faccia: '#FFCC02' },
-  { id: 'oceano', nome: 'Oceano', emoji: '🌊', bg: '#E0F2F1', bordo: '#00897B', faccia: '#004D40' },
-  { id: 'galassia', nome: 'Galassia', emoji: '🌌', bg: '#1A237E', bordo: '#7986CB', faccia: '#FFFFFF' },
+  { id: 'classico', nome: 'Classico', emoji: '🎲', bg: '#FFFFFF', bordo: '#263238', faccia: '#263238', gratis: true, luce: '#FFFFFF', ombra: '#B0BEC5', accento: '#ECEFF1', texture: 'liscia' },
+  { id: 'oro-campione', nome: 'Oro campione', emoji: '👑', bg: '#FFF8E1', bordo: '#FF8F00', faccia: '#E65100', luce: '#FFFDE7', ombra: '#FF8F00', accento: '#FFD54F', texture: 'oro' },
+  { id: 'neon-party', nome: 'Neon party', emoji: '💜', bg: '#311B92', bordo: '#E040FB', faccia: '#FFEB3B', luce: '#7C4DFF', ombra: '#12005E', accento: '#E040FB', texture: 'neon' },
+  { id: 'arcobaleno', nome: 'Arcobaleno', emoji: '🌈', bg: '#FFF3E0', bordo: '#8E24AA', faccia: '#4A148C', luce: '#FFFFFF', ombra: '#CE93D8', accento: '#FFCA28', texture: 'arcobaleno' },
+  { id: 'diamante', nome: 'Diamante', emoji: '💎', bg: '#E1F5FE', bordo: '#039BE5', faccia: '#01579B', luce: '#FFFFFF', ombra: '#81D4FA', accento: '#B3E5FC', texture: 'diamante' },
+  { id: 'fuoco', nome: 'Fuoco', emoji: '🔥', bg: '#3E2723', bordo: '#FF5722', faccia: '#FFCC02', luce: '#FF7043', ombra: '#1B0000', accento: '#FFCC02', texture: 'fuoco' },
+  { id: 'oceano', nome: 'Oceano', emoji: '🌊', bg: '#E0F7FA', bordo: '#00838F', faccia: '#004D40', luce: '#FFFFFF', ombra: '#4DD0E1', accento: '#26A69A', texture: 'oceano' },
+  { id: 'galassia', nome: 'Galassia', emoji: '🌌', bg: '#1A237E', bordo: '#7986CB', faccia: '#FFFFFF', luce: '#5C6BC0', ombra: '#05051F', accento: '#B39DDB', texture: 'galassia' },
 ];
 
 type SfondoApp = {
@@ -1870,7 +1876,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.7';
+const APP_VERSION = '0.4.8';
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -1970,7 +1976,6 @@ function livelloLega(punti: number) {
   return { livello, prossimo, avanzamento, mancanti: prossimo ? prossimo.soglia - punti : 0 };
 }
 const STORAGE_KEY = 'paga-pegno-stato-v2';
-const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const CONFETTI = ['🎉', '🎊', '⭐', '🎈', '✨', '🏆', '🎲', '💧'];
 const WHEEL_COLORS = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#00ACC1', '#1E88E5', '#8E24AA', '#D81B60'];
 
@@ -2313,6 +2318,148 @@ function avatarDi(p: Player, size = 54) {
   );
 }
 
+
+// Dado vettoriale ultra-dettagliato: SVG scalabile (nitido a ogni
+// dimensione, qualità 4K), gradienti, ombra, luce, smusso interno,
+// texture per stile e puntini con volume. Memoizzato: si ridisegna
+// solo se cambiano valore, stile, dimensione o livello.
+const PUNTINI_DADO: Record<number, [number, number][]> = {
+  1: [[200, 200]],
+  2: [[118, 118], [282, 282]],
+  3: [[112, 112], [200, 200], [288, 288]],
+  4: [[116, 116], [284, 116], [116, 284], [284, 284]],
+  5: [[112, 112], [288, 112], [200, 200], [112, 288], [288, 288]],
+  6: [[114, 104], [286, 104], [114, 200], [286, 200], [114, 296], [286, 296]],
+};
+const DadoVettoriale = React.memo(function DadoVettoriale({ valore = 6, stile, size = 84, livello = 1, mascotte = false, animato = false, ritardo = 0 }: {
+  valore?: number; stile: StileDado; size?: number; livello?: number; mascotte?: boolean;
+  animato?: boolean; ritardo?: number;
+}) {
+  const movimentoRidotto = useMovimentoRidotto();
+  const moto = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!animato || movimentoRidotto) { moto.setValue(0); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(moto, { toValue: 1, duration: 620, delay: ritardo, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(moto, { toValue: -1, duration: 620, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(moto, { toValue: 0, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [animato, movimentoRidotto, moto, ritardo]);
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const punti = mascotte ? PUNTINI_DADO[4] : PUNTINI_DADO[Math.min(6, Math.max(1, valore))];
+  const texture = () => {
+    switch (stile.texture) {
+      case 'oro': return (<>
+        <Polygon points="40,330 150,40 230,40 120,330" fill="#FFFFFF" opacity={0.28} />
+        <Polygon points="230,360 330,90 360,90 270,360" fill="#FFFFFF" opacity={0.16} />
+        {[70, 150, 240, 320].map((x) => <Circle key={x} cx={x} cy={70 + (x % 90)} r={7} fill="#FFF59D" opacity={0.9} />)}
+      </>);
+      case 'neon': return (<>
+        <Rect x={28} y={28} width={344} height={344} rx={76} fill="none" stroke={stile.accento} strokeWidth={5} opacity={0.85} />
+        <Path d="M40 300 C130 220 190 360 360 250" fill="none" stroke="#18FFFF" strokeWidth={7} opacity={0.55} />
+        <Path d="M40 120 C160 190 250 40 360 130" fill="none" stroke={stile.accento} strokeWidth={6} opacity={0.5} />
+      </>);
+      case 'arcobaleno': return (<>
+        {['#EF5350', '#FFA726', '#FFEE58', '#66BB6A', '#42A5F5', '#AB47BC'].map((c, i) => (
+          <Path key={c} d={`M-20 ${92 + i * 38} C110 ${42 + i * 38} 290 ${142 + i * 38} 420 ${82 + i * 38}`}
+            fill="none" stroke={c} strokeWidth={20} opacity={0.42} />
+        ))}
+      </>);
+      case 'diamante': return (<>
+        <Polygon points="200,28 372,150 200,372 28,150" fill="#FFFFFF" opacity={0.22} />
+        <Polygon points="200,28 300,150 200,372 100,150" fill="#FFFFFF" opacity={0.18} />
+        <Path d="M28 150 H372 M200 28 L100 150 L200 372 L300 150 Z" fill="none" stroke="#FFFFFF" strokeWidth={4} opacity={0.65} />
+      </>);
+      case 'fuoco': return (<>
+        {[70, 150, 235, 320].map((x, i) => (
+          <Path key={x} d={`M${x} 372 C${x - 42} ${300 - i * 18} ${x + 28} ${250 - i * 22} ${x} ${165 - i * 16} C${x + 48} ${245 - i * 18} ${x + 42} ${315 - i * 12} ${x} 372 Z`}
+            fill={i % 2 ? '#FF5722' : '#FF9800'} opacity={0.5} />
+        ))}
+        {[90, 180, 275, 340].map((x) => <Circle key={x} cx={x} cy={110 + (x % 70)} r={6} fill="#FFCC02" opacity={0.9} />)}
+      </>);
+      case 'oceano': return (<>
+        {[0, 1, 2, 3].map((i) => (
+          <Path key={i} d={`M-20 ${250 + i * 34} C70 ${215 + i * 34} 145 ${285 + i * 34} 225 ${250 + i * 34} C300 ${218 + i * 34} 360 ${278 + i * 34} 420 ${245 + i * 34}`}
+            fill="none" stroke="#FFFFFF" strokeWidth={9} opacity={0.38} />
+        ))}
+        {[80, 165, 285].map((x) => <Circle key={x} cx={x} cy={92 + (x % 55)} r={13} fill="none" stroke="#FFFFFF" strokeWidth={4} opacity={0.55} />)}
+      </>);
+      case 'galassia': return (<>
+        {[[70, 82], [145, 58], [250, 92], [330, 64], [92, 300], [205, 335], [318, 292], [355, 190], [52, 190]].map(([x, y], i) => (
+          <Polygon key={i} points={`${x},${y - 14} ${x + 4},${y - 4} ${x + 14},${y} ${x + 4},${y + 4} ${x},${y + 14} ${x - 4},${y + 4} ${x - 14},${y} ${x - 4},${y - 4}`}
+            fill="#FFFFFF" opacity={0.9} />
+        ))}
+        <Ellipse cx={200} cy={205} rx={150} ry={48} fill="none" stroke={stile.accento} strokeWidth={7} opacity={0.35}
+          transform="rotate(-18 200 205)" />
+      </>);
+      default: return (<>
+        <Polygon points="42,330 165,42 245,42 125,330" fill="#FFFFFF" opacity={0.5} />
+        <Polygon points="250,360 345,120 368,120 282,360" fill="#FFFFFF" opacity={0.28} />
+      </>);
+    }
+  };
+  return (
+    <Animated.View style={{
+      width: size, height: size,
+      transform: [
+        { rotate: moto.interpolate({ inputRange: [-1, 1], outputRange: ['-4deg', '4deg'] }) },
+        { translateY: moto.interpolate({ inputRange: [-1, 0, 1], outputRange: [size * 0.025, 0, -size * 0.045] }) },
+        { scale: moto.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.985, 1, 1.035] }) },
+      ],
+    }}>
+    <Svg width={size} height={size} viewBox="0 0 400 400" accessible={false} importantForAccessibility="no-hide-descendants">
+      <Defs>
+        <LinearGradient id={`faccia${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={stile.luce} />
+          <Stop offset="0.48" stopColor={stile.bg} />
+          <Stop offset="1" stopColor={stile.ombra} />
+        </LinearGradient>
+        <LinearGradient id={`bordo${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={stile.accento} />
+          <Stop offset="0.5" stopColor={stile.bordo} />
+          <Stop offset="1" stopColor={stile.ombra} />
+        </LinearGradient>
+        <RadialGradient id={`puntino${uid}`} cx="0.35" cy="0.3" r="0.85">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.95} />
+          <Stop offset="0.28" stopColor={stile.faccia} />
+          <Stop offset="1" stopColor={stile.ombra} />
+        </RadialGradient>
+        <RadialGradient id={`luce${uid}`} cx="0.28" cy="0.18" r="0.75">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.72} />
+          <Stop offset="0.55" stopColor="#FFFFFF" stopOpacity={0.14} />
+          <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx={200} cy={378} rx={148} ry={17} fill="#000000" opacity={0.28} />
+      <Rect x={24} y={18} width={352} height={352} rx={82} fill={`url(#faccia${uid})`}
+        stroke={`url(#bordo${uid})`} strokeWidth={10 + livello * 2} />
+      <Rect x={46} y={40} width={308} height={308} rx={66} fill="none"
+        stroke="#FFFFFF" strokeWidth={5} opacity={0.55} />
+      <Rect x={58} y={52} width={284} height={284} rx={58} fill="none"
+        stroke={stile.ombra} strokeWidth={4} opacity={0.35} />
+      {texture()}
+      <Rect x={24} y={18} width={352} height={352} rx={82} fill={`url(#luce${uid})`} />
+      <Ellipse cx={128} cy={82} rx={92} ry={34} fill="#FFFFFF" opacity={0.42}
+        transform="rotate(-18 128 82)" />
+      {!mascotte && punti.map(([x, y], i) => (
+        <React.Fragment key={i}>
+          <Circle cx={x + 5} cy={y + 8} r={43} fill="#000000" opacity={0.24} />
+          <Circle cx={x} cy={y} r={43} fill={`url(#puntino${uid})`}
+            stroke={stile.ombra} strokeWidth={4} />
+          <Ellipse cx={x - 15} cy={y - 18} rx={16} ry={9} fill="#FFFFFF" opacity={0.85}
+            transform={`rotate(-24 ${x - 15} ${y - 18})`} />
+        </React.Fragment>
+      ))}
+      {mascotte && punti.map(([x, y], i) => (
+        <Circle key={i} cx={x} cy={y} r={25} fill={stile.faccia} opacity={0.28} />
+      ))}
+    </Svg>
+    </Animated.View>
+  );
+});
+
 // Dado vivo: cubo con occhi veri che guardano in giro, palpebre che
 // sbattono, guance e bocca che cambia con l'umore (ride, festa,
 // grintoso, dorme). Guarda chi tocca e reagisce come un personaggio.
@@ -2371,22 +2518,14 @@ const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urge
       )}
     </View>
   );
-  const puntino = (top: number, left: number) => (
-    <View style={{
-      position: 'absolute', top: size * top, left: size * left,
-      width: size * 0.09, height: size * 0.09, borderRadius: size * 0.045,
-      backgroundColor: 'rgba(38,50,56,0.35)',
-    }} />
-  );
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" style={{
-      width: size, height: size, borderRadius: size * 0.22,
-      backgroundColor: grintoso ? '#FFE082' : '#FFFFFF',
-      borderWidth: Math.max(3, size * 0.045), borderColor: '#263238',
-      borderBottomWidth: Math.max(6, size * 0.09), borderBottomColor: '#90A4AE',
-      alignItems: 'center', justifyContent: 'center',
+      width: size, height: size, alignItems: 'center', justifyContent: 'center',
     }}>
-      {puntino(0.07, 0.07)}{puntino(0.07, 0.84)}{puntino(0.84, 0.07)}{puntino(0.84, 0.84)}
+      <View style={{ position: 'absolute', left: 0, top: 0 }}>
+        <DadoVettoriale mascotte animato size={size} livello={3}
+          stile={grintoso ? STILI_DADI[1] : STILI_DADI[0]} />
+      </View>
       <View style={{ flexDirection: 'row', gap: size * 0.12, marginTop: -size * 0.08 }}>
         {occhio(true)}{occhio(false)}
       </View>
@@ -8432,13 +8571,8 @@ Modalità, giocatori, shot. Poi scegli il modo.
             </Text>
             <Animated.View style={[styles.diceRow, { transform: [{ translateY: diceBounce }] }]}>
               {dice.map((d, i) => (
-                <View key={i} style={[styles.diceBox, {
-                  backgroundColor: stileDado.bg, borderColor: stileDado.bordo,
-                  borderWidth: 3 + livelloDadoInUso,
-                }]}>
-                  <Text style={[styles.diceFace, { color: stileDado.faccia }]}>
-                    {DICE_FACES[d - 1]}
-                  </Text>
+                <View key={i} accessible accessibilityLabel={`Dado ${d}`} accessibilityRole="image">
+                  <DadoVettoriale valore={d} stile={stileDado} size={92} livello={livelloDadoInUso} animato={diceRolling} ritardo={i * 90} />
                 </View>
               ))}
             </Animated.View>
@@ -11274,11 +11408,8 @@ Tocca una voce per provarla subito.
                       {item.gratis ? 'Gratis' : sbloccata ? raritaCarta(indice) : `🔒 ${raritaCarta(indice)} · Premium`}
                     </Text>
                     {isDado ? (
-                      <View style={[styles.cartaAnteprimaDado, {
-                        backgroundColor: item.bg, borderColor: item.bordo,
-                        borderWidth: 3 + livello,
-                      }]}>
-                        <Text style={[styles.cartaAnteprimaFaccia, { color: item.faccia }]}>⚅</Text>
+                      <View style={styles.cartaAnteprimaDado}>
+                        <DadoVettoriale valore={6} stile={item} size={104} livello={livello} animato={inUso} ritardo={indice * 70} />
                         <Text style={styles.cartaAnteprimaEmoji}>{sbloccata ? item.emoji : '🔒'}</Text>
                       </View>
                     ) : (
@@ -11494,11 +11625,7 @@ Tocca una voce per provarla subito.
                       style={[styles.stilePick, stileDado.id === stile.id && styles.stilePickActive,
                         !sbloccato && styles.stilePickLocked]}
                       onPress={() => scegliStileDado(stile)}>
-                      <View style={[styles.diceBoxSmall, {
-                        backgroundColor: stile.bg, borderColor: stile.bordo,
-                      }]}>
-                        <Text style={[styles.diceFaceSmall, { color: stile.faccia }]}>⚅</Text>
-                      </View>
+                      <DadoVettoriale valore={6} stile={stile} size={72} livello={3} />
                       <Text style={styles.stilePickText}>
                         {sbloccato ? stile.emoji : '🔒'} {stile.nome}
                         {stileDado.id === stile.id ? ' ✅' : ''}
@@ -12039,17 +12166,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center',
     gap: 10, marginVertical: 14,
   },
-  diceBox: {
-    width: 84, height: 84, borderRadius: 20, borderWidth: 4,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, elevation: 6,
-  },
-  diceFace: { fontSize: 64, lineHeight: 72, textAlign: 'center' },
-  diceBoxSmall: {
-    width: 56, height: 56, borderRadius: 14, borderWidth: 3,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  diceFaceSmall: { fontSize: 42, lineHeight: 48, textAlign: 'center' },
   stilePick: {
     width: '46.5%', backgroundColor: '#FFF8E1', borderRadius: 18, padding: 14,
     alignItems: 'center', borderWidth: 2, borderColor: '#FFE0B2',
