@@ -219,7 +219,7 @@ type Screen =
   | 'coppia' | 'ruota-premi' | 'sfida-1vs1' | 'compleanno' | 'bambini' | 'profilo'
   | 'bar' | 'locali' | 'viaggio' | 'cervello' | 'impostazioni' | 'personalizza'
   | 'serata' | 'sfide' | 'social' | 'premi' | 'modalita' | 'negozio'
-  | 'pre-partita' | 'partita' | 'riepilogo' | 'sistema';
+  | 'pre-partita' | 'partita' | 'riepilogo' | 'sistema' | 'mazzi';
 
 // --- Navigazione 0.3.1: titoli e Indietro coerenti ovunque ---
 // Ogni schermata extra appartiene a UNA sezione (Serata, Sfide,
@@ -249,7 +249,7 @@ const TITOLI_SCHERMATA: Record<Screen, string> = {
   'ruota-premi': 'Ruota premi', medaglie: 'Medaglie', premium: 'Premium',
   modalita: 'Scegli modalità', negozio: 'Negozio',
   'pre-partita': 'Prima di giocare', partita: 'Partita', riepilogo: 'Riepilogo',
-  sistema: 'Salvataggi e rete',
+  sistema: 'Salvataggi e rete', mazzi: 'Mazzi di carte',
 };
 const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   casa: 'casa', giochi: 'casa', personalizza: 'casa', classifica: 'casa',
@@ -270,7 +270,7 @@ const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   account: 'social',
   'ruota-premi': 'premi', medaglie: 'premi', premium: 'premi',
   modalita: 'casa', negozio: 'casa',
-  'pre-partita': 'modalita', partita: 'modalita', riepilogo: 'casa', sistema: 'social',
+  'pre-partita': 'modalita', partita: 'modalita', riepilogo: 'casa', sistema: 'social', mazzi: 'serata',
 };
 type VoceMenu = { screen: Screen; emoji: string; nome: string; descrizione: string };
 type SezioneMenu = { id: Screen; emoji: string; nome: string; descrizione: string; voci: VoceMenu[] };
@@ -288,6 +288,7 @@ const SEZIONI_MENU: SezioneMenu[] = [
       { screen: 'bambini', emoji: '🧸', nome: 'Bambini e famiglia', descrizione: 'Zero alcol, giochi dolci' },
       { screen: 'bar', emoji: '🍻', nome: 'Bar e pub', descrizione: 'Tavolo contro tavolo' },
       { screen: 'viaggio', emoji: '🚗', nome: 'Viaggio a voce', descrizione: 'Gioca parlando' },
+      { screen: 'mazzi', emoji: '🃏', nome: 'Mazzi di carte', descrizione: 'Carte vostre per categoria' },
       { screen: 'miei-obblighi', emoji: '✍️', nome: 'Obblighi vostri', descrizione: 'Creati da voi, con filtro' },
       { screen: 'voce-comica', emoji: '🎙️', nome: 'Voce comica', descrizione: 'Battute col nome, mai offensive' },
       { screen: 'vergogna', emoji: '👑', nome: 'Ruota della vergogna', descrizione: 'Corona buffa, solo se vuole' },
@@ -539,6 +540,77 @@ type Team = {
 type CustomObbligo = {
   id: string; text: string; authorId: string; authorName: string; createdAt: number;
 };
+// --- 0.4.2 Mazzi personalizzabili a schede tematiche ---
+// Categorie: Family/Serata + Verità/Quiz/Obblighi. Mazzi e carte
+// salvati solo sul telefono. Carta o mazzo nascosti/spenti non
+// entrano mai nei giochi. Filtro contenuti sempre attivo.
+type CategoriaMazzo = 'family' | 'serata' | 'verita' | 'quiz' | 'obblighi';
+type TipoCarta = 'obbligo' | 'verita' | 'quiz';
+type MazzoPersonalizzato = {
+  id: string; nome: string; emoji: string; categoria: CategoriaMazzo;
+  attivo: boolean; nascosto: boolean; createdAt: number;
+};
+type CartaPersonalizzata = {
+  id: string; mazzoId: string; categoria: CategoriaMazzo; tipo: TipoCarta;
+  text: string; options: string[]; answer: number; nascosta: boolean;
+  authorId: string; authorName: string; createdAt: number;
+};
+const CATEGORIE_MAZZI: { id: CategoriaMazzo; emoji: string; nome: string; tipo: TipoCarta }[] = [
+  { id: 'family', emoji: '🧸', nome: 'Family', tipo: 'obbligo' },
+  { id: 'serata', emoji: '🎉', nome: 'Serata', tipo: 'obbligo' },
+  { id: 'verita', emoji: '🤫', nome: 'Verità', tipo: 'verita' },
+  { id: 'quiz', emoji: '❓', nome: 'Quiz', tipo: 'quiz' },
+  { id: 'obblighi', emoji: '😜', nome: 'Obblighi', tipo: 'obbligo' },
+];
+const MAZZI_DEFAULT: MazzoPersonalizzato[] = [
+  { id: 'mazzo-family', nome: 'Family dolce', emoji: '🧸', categoria: 'family', attivo: true, nascosto: false, createdAt: 0 },
+  { id: 'mazzo-serata', nome: 'Serata party', emoji: '🎉', categoria: 'serata', attivo: true, nascosto: false, createdAt: 0 },
+  { id: 'mazzo-verita', nome: 'Verità vostre', emoji: '🤫', categoria: 'verita', attivo: true, nascosto: false, createdAt: 0 },
+  { id: 'mazzo-quiz', nome: 'Quiz vostro', emoji: '❓', categoria: 'quiz', attivo: true, nascosto: false, createdAt: 0 },
+  { id: 'mazzo-obblighi', nome: 'Obblighi vostri', emoji: '😜', categoria: 'obblighi', attivo: true, nascosto: false, createdAt: 0 },
+];
+function pulisciMazzi(v: any): MazzoPersonalizzato[] {
+  if (!Array.isArray(v)) return MAZZI_DEFAULT;
+  const out = v.filter((m: any) => m && typeof m.nome === 'string' && m.nome.trim()
+    && CATEGORIE_MAZZI.some((c) => c.id === m.categoria))
+    .map((m: any) => ({
+      id: typeof m.id === 'string' && m.id ? m.id : `mazzo${Math.random().toString(36).slice(2, 8)}`,
+      nome: m.nome.trim().slice(0, 40),
+      emoji: typeof m.emoji === 'string' && m.emoji ? m.emoji.slice(0, 4)
+        : CATEGORIE_MAZZI.find((c) => c.id === m.categoria)?.emoji || '🃏',
+      categoria: m.categoria as CategoriaMazzo,
+      attivo: m.attivo !== false, nascosto: m.nascosto === true,
+      createdAt: typeof m.createdAt === 'number' ? m.createdAt : 0,
+    })).slice(0, 30);
+  return out.length ? out : MAZZI_DEFAULT;
+}
+function pulisciCarte(v: any, mazzi: MazzoPersonalizzato[]): CartaPersonalizzata[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((c: any) => c && typeof c.text === 'string' && c.text.trim().length >= 5
+    && !testoObbligoVietato(c.text)
+    && mazzi.some((m) => m.id === c.mazzoId))
+    .map((c: any) => {
+      const mazzo = mazzi.find((m) => m.id === c.mazzoId);
+      const tipo: TipoCarta = ['obbligo', 'verita', 'quiz'].includes(c.tipo) ? c.tipo : 'obbligo';
+      const options = Array.isArray(c.options)
+        ? c.options.map((o: any) => String(o || '').trim().slice(0, 60)).filter(Boolean).slice(0, 3) : [];
+      return {
+        id: typeof c.id === 'string' && c.id ? c.id : `carta${Math.random().toString(36).slice(2, 8)}`,
+        mazzoId: c.mazzoId,
+        categoria: (CATEGORIE_MAZZI.some((x) => x.id === c.categoria)
+          ? c.categoria : mazzo?.categoria || 'obblighi') as CategoriaMazzo,
+        tipo, text: c.text.trim().slice(0, 160),
+        options: tipo === 'quiz' ? options : [],
+        answer: Math.min(2, Math.max(0, Math.floor(c.answer) || 0)),
+        nascosta: c.nascosta === true,
+        authorId: typeof c.authorId === 'string' ? c.authorId : '',
+        authorName: typeof c.authorName === 'string' ? c.authorName.slice(0, 40) : 'Giocatore',
+        createdAt: typeof c.createdAt === 'number' ? c.createdAt : 0,
+      };
+    })
+    .filter((c) => c.tipo !== 'quiz' || c.options.length === 3)
+    .slice(0, 300);
+}
 // Sfida giornaliera di un giocatore: ultimo giorno fatto, serie, totale.
 type DailyRecord = { lastDay: string; streak: number; total: number };
 
@@ -1523,7 +1595,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.4.2';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2417,6 +2489,19 @@ export default function App() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [customObblighi, setCustomObblighi] = useState<CustomObbligo[]>([]);
   const [customObbligoText, setCustomObbligoText] = useState('');
+  // 0.4.2: mazzi/carte personalizzati, salvati in locale.
+  const [mazziPersonalizzati, setMazziPersonalizzati] = useState<MazzoPersonalizzato[]>(MAZZI_DEFAULT);
+  const [cartePersonalizzate, setCartePersonalizzate] = useState<CartaPersonalizzata[]>([]);
+  const [mazzoTab, setMazzoTab] = useState<CategoriaMazzo>('serata');
+  const [mazzoSelezionatoId, setMazzoSelezionatoId] = useState('mazzo-serata');
+  const [nuovoMazzoNome, setNuovoMazzoNome] = useState('');
+  const [mazzoInModificaId, setMazzoInModificaId] = useState('');
+  const [mostraFormCarta, setMostraFormCarta] = useState(false);
+  const [cartaInModificaId, setCartaInModificaId] = useState('');
+  const [cartaTipo, setCartaTipo] = useState<TipoCarta>('obbligo');
+  const [cartaTesto, setCartaTesto] = useState('');
+  const [cartaOpzioni, setCartaOpzioni] = useState<string[]>(['', '', '']);
+  const [cartaRisposta, setCartaRisposta] = useState(0);
   const [dailyDone, setDailyDone] = useState<Record<string, DailyRecord>>({});
   const [festaNames, setFestaNames] = useState('');
   const [festaTurn, setFestaTurn] = useState(0);
@@ -2664,6 +2749,23 @@ export default function App() {
                 createdAt: typeof o.createdAt === 'number' ? o.createdAt : 0,
               })).slice(0, 50));
           }
+          {
+            const mazziPuliti = pulisciMazzi(data.mazziPersonalizzati);
+            setMazziPersonalizzati(mazziPuliti);
+            if (Array.isArray(data.cartePersonalizzate)) {
+              setCartePersonalizzate(pulisciCarte(data.cartePersonalizzate, mazziPuliti));
+            } else if (Array.isArray(data.customObblighi)) {
+              // Migrazione: vecchi obblighi vostri -> carte del mazzo Obblighi.
+              const mazzoObblighi = mazziPuliti.find((m) => m.categoria === 'obblighi') || mazziPuliti[0];
+              setCartePersonalizzate(pulisciCarte(data.customObblighi.map((o: any) => ({
+                ...o, mazzoId: mazzoObblighi?.id, categoria: 'obblighi', tipo: 'obbligo',
+              })), mazziPuliti));
+            }
+            if (CATEGORIE_MAZZI.some((c) => c.id === data.mazzoTab)) setMazzoTab(data.mazzoTab);
+            if (mazziPuliti.some((m) => m.id === data.mazzoSelezionatoId)) {
+              setMazzoSelezionatoId(data.mazzoSelezionatoId);
+            }
+          }
           if (data.dailyDone && typeof data.dailyDone === 'object') {
             const pulitoDaily: Record<string, DailyRecord> = {};
             Object.entries(data.dailyDone).forEach(([id, r]: [string, any]) => {
@@ -2889,11 +2991,11 @@ export default function App() {
     const timerSalvataggio = setTimeout(() => {
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
+      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
     ).catch(() => {});
     }, 350);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -3072,13 +3174,29 @@ export default function App() {
   // --- Tema scelto: obblighi e quiz a tema, classico = quelli normali ---
   const temaAttivo = TEMI.find((t) => t.id === themeId) || TEMI[0];
   // Obblighi dei giocatori mescolati con quelli normali/a tema.
+  // Carte vostre in gioco: solo mazzi attivi e non nascosti, carte
+  // non nascoste. Family mai mescolata con Serata.
+  const carteInGioco = cartePersonalizzate.filter((c) => !c.nascosta
+    && mazziPersonalizzati.some((m) => m.id === c.mazzoId && m.attivo && !m.nascosto));
+  const testiCarte = (tipo: TipoCarta, categorie: CategoriaMazzo[]) => carteInGioco
+    .filter((c) => c.tipo === tipo && categorie.includes(c.categoria)).map((c) => c.text);
+  const obblighiFamilyCarte = testiCarte('obbligo', ['family']);
+  const obblighiSerataCarte = testiCarte('obbligo', ['serata', 'obblighi']);
   const obblighiAttivi = kidsMode
-    ? OBBLIGHI_BAMBINI
+    ? [...OBBLIGHI_BAMBINI, ...obblighiFamilyCarte]
     : [
       ...(temaAttivo.obblighi.length ? temaAttivo.obblighi : OBBLIGHI),
-      ...customObblighi.map((o) => o.text),
+      ...obblighiSerataCarte,
     ];
-  const quizAttivo = kidsMode ? QUIZ_BAMBINI : (temaAttivo.quiz.length ? temaAttivo.quiz : QUIZ);
+  const quizCarteFamily = carteInGioco
+    .filter((c) => c.tipo === 'quiz' && c.categoria === 'family')
+    .map((c) => ({ q: c.text, options: c.options, answer: c.answer }));
+  const quizCarteSerata = carteInGioco
+    .filter((c) => c.tipo === 'quiz' && c.categoria !== 'family')
+    .map((c) => ({ q: c.text, options: c.options, answer: c.answer }));
+  const quizAttivo = kidsMode
+    ? [...QUIZ_BAMBINI, ...quizCarteFamily]
+    : [...(temaAttivo.quiz.length ? temaAttivo.quiz : QUIZ), ...quizCarteSerata];
 
   function scegliTema(id: string) {
     setThemeId(id);
@@ -3203,14 +3321,162 @@ export default function App() {
       return;
     }
     const autore = selected || players[0];
-    setCustomObblighi((prev) => [{
+    const nuovo: CustomObbligo = {
       id: `o${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       text, authorId: autore?.id || '', authorName: autore?.name || 'Giocatore',
       createdAt: Date.now(),
-    }, ...prev].slice(0, 50));
+    };
+    setCustomObblighi((prev) => [nuovo, ...prev].slice(0, 50));
+    const mazzoObblighi = mazziPersonalizzati.find((m) => m.categoria === 'obblighi');
+    if (mazzoObblighi) {
+      setCartePersonalizzate((prev) => [{
+        id: nuovo.id, mazzoId: mazzoObblighi.id, categoria: 'obblighi' as CategoriaMazzo,
+        tipo: 'obbligo' as TipoCarta, text, options: [], answer: 0, nascosta: false,
+        authorId: nuovo.authorId, authorName: nuovo.authorName, createdAt: nuovo.createdAt,
+      }, ...prev].slice(0, 300));
+    }
     setCustomObbligoText('');
     parla('Obbligo tuo aggiunto! Ora è mescolato con quelli dell’app.');
     festa();
+  }
+
+
+  // --- 0.4.2 Mazzi personalizzabili: CRUD mazzi e carte ---
+  function mazziCategoria(cat: CategoriaMazzo = mazzoTab) {
+    return mazziPersonalizzati.filter((m) => m.categoria === cat);
+  }
+  function mazzoCorrente() {
+    return mazziPersonalizzati.find((m) => m.id === mazzoSelezionatoId)
+      || mazziCategoria()[0] || mazziPersonalizzati[0];
+  }
+  function scegliSchedaMazzi(cat: CategoriaMazzo) {
+    setMazzoTab(cat);
+    const primo = mazziPersonalizzati.find((m) => m.categoria === cat);
+    if (primo) setMazzoSelezionatoId(primo.id);
+    setCartaInModificaId('');
+  }
+  function salvaMazzo() {
+    const nome = nuovoMazzoNome.trim().slice(0, 40);
+    if (nome.length < 2) { Alert.alert('Nome mazzo', 'Scrivi un nome breve per il mazzo.'); return; }
+    if (testoObbligoVietato(nome)) { Alert.alert('Parola non ammessa', 'Scegli un nome pulito per il mazzo.'); return; }
+    const cat = CATEGORIE_MAZZI.find((c) => c.id === mazzoTab);
+    if (mazzoInModificaId) {
+      setMazziPersonalizzati((prev) => prev.map((m) => (m.id === mazzoInModificaId ? { ...m, nome } : m)));
+      setMazzoInModificaId('');
+      parla(`Mazzo rinominato: ${nome}.`);
+    } else {
+      if (mazziPersonalizzati.length >= 30) { Alert.alert('Tanti mazzi', 'Massimo 30 mazzi su questo telefono.'); return; }
+      const nuovo: MazzoPersonalizzato = {
+        id: `mazzo${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        nome, emoji: cat?.emoji || '🃏', categoria: mazzoTab,
+        attivo: true, nascosto: false, createdAt: Date.now(),
+      };
+      setMazziPersonalizzati((prev) => [...prev, nuovo]);
+      setMazzoSelezionatoId(nuovo.id);
+      parla(`Nuovo mazzo ${nome} creato! Aggiungi le carte col tasto rapido.`);
+    }
+    setNuovoMazzoNome('');
+    accodaAzione('mazzo-salvato', nome);
+  }
+  function modificaMazzo(m: MazzoPersonalizzato) {
+    setMazzoTab(m.categoria);
+    setMazzoSelezionatoId(m.id);
+    setMazzoInModificaId(m.id);
+    setNuovoMazzoNome(m.nome);
+  }
+  function eliminaMazzo(m: MazzoPersonalizzato) {
+    Alert.alert('Eliminare mazzo?', `${m.nome} e le sue carte vengono tolti da questo telefono.`, [
+      { text: 'No', style: 'cancel' },
+      { text: 'Sì, elimina', style: 'destructive', onPress: () => {
+        const restanti = mazziPersonalizzati.filter((x) => x.id !== m.id);
+        setMazziPersonalizzati(restanti.length ? restanti : MAZZI_DEFAULT);
+        setCartePersonalizzate((prev) => prev.filter((c) => c.mazzoId !== m.id));
+        const primo = restanti.find((x) => x.categoria === m.categoria) || restanti[0];
+        if (primo) { setMazzoSelezionatoId(primo.id); setMazzoTab(primo.categoria); }
+        accodaAzione('mazzo-eliminato', m.nome);
+      } },
+    ]);
+  }
+  function aggiungiCartaAlVolo(cat: CategoriaMazzo = mazzoTab) {
+    const mazzo = mazziPersonalizzati.find((m) => m.id === mazzoSelezionatoId && m.categoria === cat)
+      || mazziPersonalizzati.find((m) => m.categoria === cat);
+    setMazzoTab(cat);
+    if (mazzo) setMazzoSelezionatoId(mazzo.id);
+    setCartaTipo(CATEGORIE_MAZZI.find((c) => c.id === cat)?.tipo || 'obbligo');
+    setCartaInModificaId('');
+    setCartaTesto('');
+    setCartaOpzioni(['', '', '']);
+    setCartaRisposta(0);
+    setMostraFormCarta(true);
+    setScreen('mazzi');
+  }
+  function salvaCarta() {
+    const mazzo = mazzoCorrente();
+    if (!mazzo) { Alert.alert('Nessun mazzo', 'Crea prima un mazzo in questa categoria.'); return; }
+    const text = cartaTesto.trim().slice(0, 160);
+    if (text.length < 5) { Alert.alert('Carta troppo corta', 'Scrivi almeno 5 lettere.'); return; }
+    const opzioni = cartaOpzioni.map((o) => o.trim().slice(0, 60));
+    if (cartaTipo === 'quiz' && opzioni.some((o) => o.length < 1)) {
+      Alert.alert('Quiz incompleto', 'Scrivi le 3 risposte e segna quella giusta.'); return;
+    }
+    const vietato = testoObbligoVietato(text)
+      || (cartaTipo === 'quiz' ? opzioni.map((o) => testoObbligoVietato(o)).find(Boolean) || '' : '');
+    if (vietato) {
+      Alert.alert('Parola non ammessa',
+        'Carta bloccata dal filtro: niente parole cattive, contenuti pericolosi o bere/alcol. Mai premi per bere.');
+      return;
+    }
+    const autore = selected || players[0];
+    if (cartaInModificaId) {
+      setCartePersonalizzate((prev) => prev.map((c) => (c.id === cartaInModificaId ? {
+        ...c, mazzoId: mazzo.id, categoria: mazzo.categoria, tipo: cartaTipo, text,
+        options: cartaTipo === 'quiz' ? opzioni : [], answer: cartaRisposta,
+      } : c)));
+      parla('Carta modificata e salvata sul telefono.');
+    } else {
+      if (cartePersonalizzate.length >= 300) { Alert.alert('Tante carte', 'Massimo 300 carte su questo telefono.'); return; }
+      setCartePersonalizzate((prev) => [{
+        id: `carta${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        mazzoId: mazzo.id, categoria: mazzo.categoria, tipo: cartaTipo, text,
+        options: cartaTipo === 'quiz' ? opzioni : [], answer: cartaRisposta,
+        nascosta: false, authorId: autore?.id || '',
+        authorName: autore?.name || 'Giocatore', createdAt: Date.now(),
+      }, ...prev].slice(0, 300));
+      parla('Carta aggiunta al mazzo! Se il mazzo è attivo, entra subito nei giochi.');
+    }
+    setCartaInModificaId('');
+    setCartaTesto('');
+    setCartaOpzioni(['', '', '']);
+    setCartaRisposta(0);
+    setMostraFormCarta(false);
+    accodaAzione('carta-salvata', mazzo.nome);
+    festa();
+  }
+  function modificaCarta(c: CartaPersonalizzata) {
+    setMazzoTab(c.categoria);
+    setMazzoSelezionatoId(c.mazzoId);
+    setCartaInModificaId(c.id);
+    setCartaTipo(c.tipo);
+    setCartaTesto(c.text);
+    setCartaOpzioni(c.tipo === 'quiz' ? [...c.options, '', '', ''].slice(0, 3) : ['', '', '']);
+    setCartaRisposta(c.answer);
+    setMostraFormCarta(true);
+  }
+  function eliminaCarta(c: CartaPersonalizzata) {
+    Alert.alert('Eliminare carta?', c.text, [
+      { text: 'No', style: 'cancel' },
+      { text: 'Sì, elimina', style: 'destructive', onPress: () => {
+        setCartePersonalizzate((prev) => prev.filter((x) => x.id !== c.id));
+        setCustomObblighi((prev) => prev.filter((x) => x.id !== c.id));
+        accodaAzione('carta-eliminata', c.categoria);
+      } },
+    ]);
+  }
+  function segnalaCarta(c: CartaPersonalizzata) {
+    // Segnalata = nascosta subito, in attesa dell'host. Mai in gioco.
+    setCartePersonalizzate((prev) => prev.map((x) => (x.id === c.id ? { ...x, nascosta: true } : x)));
+    aggiungiSegnalazione('carta', c.authorName, c.text);
+    Alert.alert('🚩 Carta segnalata', 'Carta nascosta subito. L’host la controlla in Salvataggi e rete.');
   }
 
   // --- 3) Sfida giornaliera ---
@@ -5334,7 +5600,10 @@ export default function App() {
 
   // ---------- Verità o Obbligo ----------
   function verita() {
-    const t = caso(VERITA);
+    const pool = kidsMode
+      ? [...VERITA_BAMBINI, ...testiCarte('verita', ['family'])]
+      : [...VERITA, ...testiCarte('verita', ['verita', 'serata'])];
+    const t = caso(pool);
     setVeritaTesto(`🤫 Verità per ${selected?.name || ''}: ${t}`);
     setObbligo('');
     parla(`Verità! ${t}`);
@@ -5727,6 +5996,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       strisceMax: { ...partita.strisceMax, [chi.id]: Math.max(partita.strisceMax[chi.id] || 0, nuovaStriscia) },
     });
   }
+  function poolPenalita() {
+    return kidsMode || filtroAttivo === 'family'
+      ? [...OBBLIGHI_BAMBINI, ...obblighiFamilyCarte]
+      : obblighiAttivi;
+  }
   function perdiRound() {
     if (!partita || penalita) return;
     const chi = giocatoreTurno();
@@ -5736,7 +6010,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     setPenalitaMostra(false);
     setPenalita({
       playerId: chi.id, tipo: 'obbligo',
-      testo: caso(kidsMode || filtroAttivo === 'family' ? OBBLIGHI_BAMBINI : obblighiAttivi),
+      testo: caso(poolPenalita()),
       secondi: 60, fase: 'attesa', sfidaLampo: '',
     });
     suono('pegno');
@@ -5774,7 +6048,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       ...penalita, tipo, secondi: 60, fase: 'attesa', sfidaLampo: '',
       testo: tipo === 'vergogna'
         ? 'Gira la Ruota della vergogna: corona buffa e titolo comico, solo se vuoi.'
-        : caso(kidsMode || filtroAttivo === 'family' ? OBBLIGHI_BAMBINI : obblighiAttivi),
+        : caso(poolPenalita()),
     });
   }
   function rifiutaPenalita() {
@@ -5937,7 +6211,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
 
   function creaCodiceBackup() {
     const payload = { app: 'paga-pegno', versione: APP_VERSION, creato: Date.now(),
-      players, partita, filtroHome, customObblighi, segnalazioni, analytics,
+      players, partita, filtroHome, customObblighi, mazziPersonalizzati, cartePersonalizzate, segnalazioni, analytics,
       premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId };
     setBackupCodice(codificaBackup(JSON.stringify(payload)));
     accodaAzione('backup-creato', APP_VERSION);
@@ -5957,6 +6231,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
           if (data.partita && CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId)) setPartita(data.partita);
           if (Array.isArray(data.customObblighi)) {
             setCustomObblighi(data.customObblighi.filter((o: any) => o && !testoObbligoVietato(String(o.text || ''))));
+          }
+          {
+            const mazziPuliti = pulisciMazzi(data.mazziPersonalizzati);
+            setMazziPersonalizzati(mazziPuliti);
+            setCartePersonalizzate(pulisciCarte(data.cartePersonalizzate, mazziPuliti));
           }
           if (data.analytics) setAnalytics({ ...ANALYTICS_VUOTI, ...data.analytics });
           setImportCodice('');
@@ -6312,6 +6591,29 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                   ⏭ Passa sempre possibile · 🙅 Rifiuti un obbligo? Riscatto lampo · 🚫 Mai punti per bere · Allergie e non beve: sempre rispettati · Max {MAX_SHOT} shot
                 </Text>
+              </View>
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🃏 Mazzi di carte</Text>
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  Tocca un mazzo per accenderlo o spegnerlo. Carte vostre in gioco ora: {carteInGioco.length}. Salvate sul telefono.
+                </Text>
+                <View style={styles.row}>
+                  {mazziPersonalizzati.filter((m) => !m.nascosto
+                    && (filtroAttivo === 'family' ? m.categoria === 'family' : m.categoria !== 'family')).map((m) => (
+                    <Pressable key={m.id}
+                      style={[styles.tab, m.attivo && styles.tabActive]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mazzo ${m.nome} ${m.attivo ? 'attivo' : 'spento'}`}
+                      onPress={() => setMazziPersonalizzati((prev) => prev.map((x) => (
+                        x.id === m.id ? { ...x, attivo: !x.attivo } : x)))}>
+                      <Text style={styles.tabText}>{m.attivo ? '✅' : '⏸'} {m.emoji} {m.nome} · {cartePersonalizzate.filter((c) => c.mazzoId === m.id && !c.nascosta).length}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Bottone testo="➕ Aggiungi carta al volo" colori={['#00897B', '#004D40']} piccolo
+                  onPress={() => aggiungiCartaAlVolo(filtroAttivo === 'family' ? 'family' : 'serata')} />
+                <Bottone testo="🃏 Gestisci mazzi" colori={['#6A1B9A', '#311B92']} piccolo
+                  onPress={() => setScreen('mazzi')} />
               </View>
               <Bottone testo="▶️ AVVIA PARTITA" colori={g.colori} onPress={() => avviaPartita(g.id)} />
               <Bottone testo="🔀 Cambia modalità" colori={['#0277BD', '#01579B']} piccolo
@@ -7660,6 +7962,172 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
             {!!obbligo && <View style={[styles.card, notteAttiva && styles.cardNotte]}>{bloccoObbligo}</View>}
           </View>
         )}
+
+        {screen === 'mazzi' && (() => {
+          const mazzo = mazzoCorrente();
+          const carteMazzo = mazzo ? cartePersonalizzate.filter((c) => c.mazzoId === mazzo.id) : [];
+          return (
+          <View>
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🃏 Mazzi personalizzabili</Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                Schede per categoria. Mazzi attivi entrano nei giochi. Nascosti o spenti: mai in gioco. Tutto salvato sul telefono, filtro sempre attivo.
+              </Text>
+              <View style={styles.row}>
+                {CATEGORIE_MAZZI.map((cat) => (
+                  <Pressable key={cat.id}
+                    style={[styles.tab, mazzoTab === cat.id && styles.tabActive]}
+                    accessibilityRole="button"
+                    onPress={() => scegliSchedaMazzi(cat.id)}>
+                    <Text style={styles.tabText}>{cat.emoji} {cat.nome}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Bottone testo="➕ Aggiungi carta al volo" colori={['#E53935', '#B71C1C']}
+                onPress={() => aggiungiCartaAlVolo(mazzoTab)} />
+            </View>
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>
+                {CATEGORIE_MAZZI.find((c) => c.id === mazzoTab)?.emoji} Mazzi {CATEGORIE_MAZZI.find((c) => c.id === mazzoTab)?.nome}
+              </Text>
+              {mazziCategoria().map((m) => (
+                <View key={m.id} style={[styles.player, notteAttiva && styles.playerNotte,
+                  mazzo?.id === m.id && styles.playerSelected]}>
+                  <Pressable accessibilityRole="button" onPress={() => setMazzoSelezionatoId(m.id)}>
+                    <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                      {m.emoji} {m.nome} · {cartePersonalizzate.filter((c) => c.mazzoId === m.id).length} carte
+                      {m.nascosto ? ' · 🙈 nascosto' : m.attivo ? ' · ✅ in gioco' : ' · ⏸ spento'}
+                    </Text>
+                  </Pressable>
+                  <View style={styles.row}>
+                    <Pressable style={styles.quickChip} accessibilityRole="button"
+                      onPress={() => setMazziPersonalizzati((prev) => prev.map((x) => (
+                        x.id === m.id ? { ...x, attivo: !x.attivo } : x)))}>
+                      <Text style={styles.quickChipText}>{m.attivo ? '⏸ Spegni' : '▶️ Accendi'}</Text>
+                    </Pressable>
+                    <Pressable style={styles.quickChip} accessibilityRole="button"
+                      onPress={() => setMazziPersonalizzati((prev) => prev.map((x) => (
+                        x.id === m.id ? { ...x, nascosto: !x.nascosto } : x)))}>
+                      <Text style={styles.quickChipText}>{m.nascosto ? '👀 Mostra' : '🙈 Nascondi'}</Text>
+                    </Pressable>
+                    <Pressable style={styles.quickChip} accessibilityRole="button" onPress={() => modificaMazzo(m)}>
+                      <Text style={styles.quickChipText}>✏️ Modifica</Text>
+                    </Pressable>
+                    <Pressable style={styles.quickChip} accessibilityRole="button" onPress={() => eliminaMazzo(m)}>
+                      <Text style={styles.quickChipText}>🗑 Elimina</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              {mazziCategoria().length === 0 && (
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Nessun mazzo qui: creane uno sotto.</Text>
+              )}
+              <TextInput
+                style={[styles.input, notteAttiva && styles.inputNotte]}
+                placeholder="Nome nuovo mazzo"
+                value={nuovoMazzoNome}
+                maxLength={40}
+                onChangeText={setNuovoMazzoNome}
+              />
+              <Bottone testo={mazzoInModificaId ? '💾 Salva nome mazzo' : '➕ Crea mazzo'}
+                colori={['#00897B', '#004D40']} piccolo onPress={salvaMazzo} />
+              {!!mazzoInModificaId && (
+                <Bottone testo="Annulla modifica mazzo" colori={['#78909C', '#455A64']} piccolo
+                  onPress={() => { setMazzoInModificaId(''); setNuovoMazzoNome(''); }} />
+              )}
+            </View>
+
+            {mostraFormCarta && (
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>
+                  {cartaInModificaId ? '✏️ Modifica carta' : '➕ Nuova carta'} · {mazzo?.emoji} {mazzo?.nome || ''}
+                </Text>
+                <View style={styles.row}>
+                  {([['obbligo', '😜 Obbligo'], ['verita', '🤫 Verità'], ['quiz', '❓ Quiz']] as [TipoCarta, string][]).map(([tipo, nome]) => (
+                    <Pressable key={tipo}
+                      style={[styles.tab, cartaTipo === tipo && styles.tabActive]}
+                      accessibilityRole="button" onPress={() => setCartaTipo(tipo)}>
+                      <Text style={styles.tabText}>{nome}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  style={[styles.input, notteAttiva && styles.inputNotte]}
+                  placeholder={cartaTipo === 'quiz' ? 'Domanda quiz' : cartaTipo === 'verita' ? 'Domanda verità' : 'Obbligo divertente e pulito'}
+                  value={cartaTesto}
+                  maxLength={160}
+                  multiline
+                  onChangeText={setCartaTesto}
+                />
+                {cartaTipo === 'quiz' && cartaOpzioni.map((opzione, i) => (
+                  <View key={i}>
+                    <TextInput
+                      style={[styles.input, notteAttiva && styles.inputNotte]}
+                      placeholder={`Risposta ${i + 1}`}
+                      value={opzione}
+                      maxLength={60}
+                      onChangeText={(v) => setCartaOpzioni((prev) => prev.map((o, j) => (j === i ? v : o)))}
+                    />
+                    <Pressable style={[styles.tab, cartaRisposta === i && styles.tabActive]}
+                      accessibilityRole="button" onPress={() => setCartaRisposta(i)}>
+                      <Text style={styles.tabText}>{cartaRisposta === i ? '✅ Risposta giusta' : 'Segna come giusta'}</Text>
+                    </Pressable>
+                  </View>
+                ))}
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  🚫 Filtro attivo: niente parole cattive, pericoli o bere/alcol. Passa sempre possibile in partita.
+                </Text>
+                <Bottone testo={cartaInModificaId ? '💾 Salva carta' : '➕ Aggiungi carta'}
+                  colori={['#D81B60', '#880E4F']} onPress={salvaCarta} />
+                <Bottone testo="Annulla" colori={['#78909C', '#455A64']} piccolo
+                  onPress={() => { setMostraFormCarta(false); setCartaInModificaId(''); }} />
+              </View>
+            )}
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>
+                🃏 Carte · {mazzo?.nome || 'nessun mazzo'} ({carteMazzo.length})
+              </Text>
+              {carteMazzo.map((c) => (
+                <View key={c.id} style={[styles.player, notteAttiva && styles.playerNotte]}>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                    {c.tipo === 'quiz' ? '❓' : c.tipo === 'verita' ? '🤫' : '😜'} {c.text}
+                    {c.nascosta ? ' · 🙈 nascosta' : ''}
+                  </Text>
+                  {c.tipo === 'quiz' && (
+                    <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                      {c.options.map((o, i) => `${i === c.answer ? '✅' : '·'} ${o}`).join('  ')}
+                    </Text>
+                  )}
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>di {c.authorName}</Text>
+                  <View style={styles.row}>
+                    <Pressable style={styles.quickChip} accessibilityRole="button" onPress={() => modificaCarta(c)}>
+                      <Text style={styles.quickChipText}>✏️ Modifica</Text>
+                    </Pressable>
+                    <Pressable style={styles.quickChip} accessibilityRole="button"
+                      onPress={() => setCartePersonalizzate((prev) => prev.map((x) => (
+                        x.id === c.id ? { ...x, nascosta: !x.nascosta } : x)))}>
+                      <Text style={styles.quickChipText}>{c.nascosta ? '👀 Mostra' : '🙈 Nascondi'}</Text>
+                    </Pressable>
+                    <Pressable style={styles.quickChip} accessibilityRole="button" onPress={() => segnalaCarta(c)}>
+                      <Text style={styles.quickChipText}>🚩 Segnala</Text>
+                    </Pressable>
+                    <Pressable style={styles.quickChip} accessibilityRole="button" onPress={() => eliminaCarta(c)}>
+                      <Text style={styles.quickChipText}>🗑 Elimina</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              {carteMazzo.length === 0 && (
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  Nessuna carta in questo mazzo. Tocca “Aggiungi carta al volo”.
+                </Text>
+              )}
+            </View>
+          </View>
+          );
+        })()}
 
         {screen === 'miei-obblighi' && (
           <View style={[styles.card, notteAttiva && styles.cardNotte]}>

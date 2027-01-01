@@ -22,5 +22,5 @@
     "android": "expo start --android",
     "start": "expo start"
   },
-  "version": "0.4.1"
+  "version": "0.4.2"
 }
