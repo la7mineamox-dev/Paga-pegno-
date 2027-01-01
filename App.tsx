@@ -140,6 +140,13 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.4 — controllo remoto regole/punti/giochi senza
+// store: config pubblica Supabase con cache offline, editor solo
+// creatore, validazione con limiti e sicurezze NON modificabili
+// (max 4 shot, Passa sempre, allergie/non beve, mai punti bere).
+// Analytics/telemetria tipo Firebase preparata: errori locali,
+// eventi anonimi, consenso privacy, dashboard creatore, invio
+// solo a endpoint configurato dal creatore. Nessun dato personale.
 // Versione 0.4.3 — condivisione nativa risultati/penalità con
 // consenso, invito referral locale e premi anteprima; commenti
 // vocali dinamici IA del dado su
@@ -391,11 +398,12 @@ const PUNTI_BASE_ROUND = 10;
 const ROUND_PARTITA = 5;
 // Moltiplicatore di striscia: vittorie di fila = bonus crescente,
 // una sconfitta azzera la striscia. Mai punti per bere.
-function moltiplicatoreStriscia(striscia: number) {
-  return 1 + Math.min(Math.max(striscia, 0), 4) * 0.5;
+function moltiplicatoreStriscia(striscia: number, cfg: ConfigRemota = CONFIG_DEFAULT) {
+  return Math.min(cfg.points.streakMax,
+    1 + Math.max(striscia, 0) * cfg.points.streakStep);
 }
-function testoMoltiplicatore(striscia: number) {
-  const m = moltiplicatoreStriscia(striscia);
+function testoMoltiplicatore(striscia: number, cfg: ConfigRemota = CONFIG_DEFAULT) {
+  const m = moltiplicatoreStriscia(striscia, cfg);
   return `x${Number.isInteger(m) ? m : m.toFixed(1).replace('.', ',')}`;
 }
 type PartitaStato = {
@@ -409,6 +417,84 @@ type PenalitaStato = {
   testo: string; secondi: number; fase: 'attesa' | 'riscatto';
   sfidaLampo: string;
 };
+
+// --- 0.4.4 Controllo remoto (config senza store) ---
+// Il creatore aggiorna regole/punti/timer/giochi/annunci da una
+// tabella pubblica Supabase; l'app scarica, valida con limiti
+// stretti, salva in cache e funziona offline con l'ultima valida.
+// SICUREZZE FUORI DALLA CONFIG: max 4 shot, Passa sempre, allergie
+// e non beve, mai punti/premi per bere non sono campi accettati:
+// anche se il server li manda, vengono ignorati.
+type ConfigRemota = {
+  version: number; updatedAt: string; announcement: string;
+  rulesText: string;
+  points: { roundBase: number; obligation: number; redemption: number;
+    bonus: number; daily: number; streakStep: number; streakMax: number };
+  timers: { penaltySec: number; redemptionSec: number; surpriseSec: number };
+  rounds: number; gamesDisabled: string[];
+};
+const CONFIG_DEFAULT: ConfigRemota = {
+  version: 1, updatedAt: '', announcement: '', rulesText: '',
+  points: { roundBase: 10, obligation: 5, redemption: 3, bonus: 5,
+    daily: 20, streakStep: 0.5, streakMax: 3 },
+  timers: { penaltySec: 60, redemptionSec: 30, surpriseSec: 90 },
+  rounds: 5, gamesDisabled: [],
+};
+function numeroConfig(v: any, min: number, max: number, def: number, intero = true) {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return def;
+  const x = Math.min(max, Math.max(min, n));
+  return intero ? Math.round(x) : Math.round(x * 100) / 100;
+}
+function testoConfig(v: any, max: number) {
+  const t = String(v || '').replace(/<[^>]*>/g, ' ')
+    .replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  // Annunci/regole remoti passano dallo stesso filtro contenuti:
+  // niente insulti, pericoli o inviti a bere.
+  return t && !testoObbligoVietato(t) ? t : '';
+}
+function pulisciConfigRemota(raw: any): ConfigRemota {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const pts = r.points && typeof r.points === 'object' ? r.points : {};
+  const tmr = r.timers && typeof r.timers === 'object' ? r.timers : {};
+  const idsValidi = new Set(CATALOGO_GIOCHI.map((g) => g.id as string));
+  let disattivati = Array.isArray(r.gamesDisabled)
+    ? [...new Set(r.gamesDisabled.filter((x: any) => typeof x === 'string' && idsValidi.has(x)))]
+    : [];
+  // Quiz resta sempre attivo: almeno un gioco Family e Serata.
+  disattivati = disattivati.filter((x) => x !== 'quiz').slice(0, CATALOGO_GIOCHI.length - 1);
+  return {
+    version: numeroConfig(r.version, 0, 1000000, CONFIG_DEFAULT.version),
+    updatedAt: String(r.updatedAt || r.updated_at || '').slice(0, 40),
+    announcement: testoConfig(r.announcement, 140),
+    rulesText: testoConfig(r.rulesText, 220),
+    points: {
+      roundBase: numeroConfig(pts.roundBase, 0, 100, 10),
+      obligation: numeroConfig(pts.obligation, 0, 50, 5),
+      redemption: numeroConfig(pts.redemption, 0, 50, 3),
+      bonus: numeroConfig(pts.bonus, 0, 50, 5),
+      daily: numeroConfig(pts.daily, 0, 200, 20),
+      streakStep: numeroConfig(pts.streakStep, 0, 1, 0.5, false),
+      streakMax: numeroConfig(pts.streakMax, 1, 5, 3, false),
+    },
+    timers: {
+      penaltySec: numeroConfig(tmr.penaltySec, 10, 300, 60),
+      redemptionSec: numeroConfig(tmr.redemptionSec, 10, 180, 30),
+      surpriseSec: numeroConfig(tmr.surpriseSec, 30, 600, 90),
+    },
+    rounds: numeroConfig(r.rounds, 1, 20, 5),
+    gamesDisabled: disattivati,
+  };
+}
+// --- 0.4.4 Telemetria anonima (tipo Firebase, preparata) ---
+type ErroreLocale = { id: string; messaggio: string; time: number };
+type EventoTelemetria = { id: string; tipo: string; dettaglio: string; time: number };
+function pulisciTestoErrore(v: any) {
+  return String(v || 'Errore')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]')
+    .replace(/https?:\/\/\S+/gi, '[link]')
+    .replace(/\s+/g, ' ').trim().slice(0, 180);
+}
 
 // --- 0.4.1 Sorprese, offline, cloud, sicurezza, analytics ---
 type FrequenzaSorprese = 'rara' | 'normale' | 'spesso';
@@ -1708,7 +1794,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.3';
+const APP_VERSION = '0.4.4';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2695,6 +2781,21 @@ export default function App() {
   const ultimoAnnuncioEventoRef = useRef(0);
   const [creatoreCodice, setCreatoreCodice] = useState('');
   const [creatoreAperto, setCreatoreAperto] = useState(false);
+  // 0.4.4 controllo remoto + telemetria anonima.
+  const [configRemota, setConfigRemota] = useState<ConfigRemota>(CONFIG_DEFAULT);
+  const [configBozza, setConfigBozza] = useState<ConfigRemota>(CONFIG_DEFAULT);
+  const [configStato, setConfigStato] = useState('Config locale: valori base. Mai scaricata dal server.');
+  const [configInCorso, setConfigInCorso] = useState(false);
+  const [configUltimoFetch, setConfigUltimoFetch] = useState(0);
+  const [annuncioVistoVersione, setAnnuncioVistoVersione] = useState(-1);
+  const [configSql, setConfigSql] = useState('');
+  const configFetchFattoRef = useRef(false);
+  const [telemetriaConsenso, setTelemetriaConsenso] = useState(false);
+  const [telemetriaEndpoint, setTelemetriaEndpoint] = useState('');
+  const [erroriLocali, setErroriLocali] = useState<ErroreLocale[]>([]);
+  const [codaTelemetria, setCodaTelemetria] = useState<EventoTelemetria[]>([]);
+  const [telemetriaStato, setTelemetriaStato] = useState('Spenta: nessun invio. Accendila solo col consenso.');
+  const telemetriaConsensoRef = useRef(false);
   const [ultimaAttivitaDado, setUltimaAttivitaDado] = useState(0);
   const domandaVuoleRef = useRef(false);
   const ultimaAttivitaRef = useRef(Date.now());
@@ -3076,7 +3177,7 @@ export default function App() {
             };
             setPartita({
               giocoId: data.partita.giocoId,
-              round: Math.min(ROUND_PARTITA, Math.max(1, Math.floor(data.partita.round) || 1)),
+              round: Math.min(20, Math.max(1, Math.floor(data.partita.round) || 1)),
               turnoIdx: Math.max(0, Math.floor(data.partita.turnoIdx) || 0),
               azioniRound: Math.max(0, Math.floor(data.partita.azioniRound) || 0),
               punti: rec(data.partita.punti), strisce: rec(data.partita.strisce),
@@ -3086,6 +3187,23 @@ export default function App() {
               premiata: data.partita.premiata === true,
             });
           }
+          if (data.configRemota) {
+            const cfg = pulisciConfigRemota(data.configRemota);
+            setConfigRemota(cfg); setConfigBozza(cfg);
+            setConfigStato(`Cache offline: config v${cfg.version} salvata sul telefono.`);
+          }
+          if (typeof data.configUltimoFetch === 'number') setConfigUltimoFetch(data.configUltimoFetch);
+          if (typeof data.annuncioVistoVersione === 'number') setAnnuncioVistoVersione(data.annuncioVistoVersione);
+          if (typeof data.telemetriaConsenso === 'boolean') setTelemetriaConsenso(data.telemetriaConsenso);
+          if (typeof data.telemetriaEndpoint === 'string') setTelemetriaEndpoint(data.telemetriaEndpoint.slice(0, 300));
+          if (Array.isArray(data.erroriLocali)) setErroriLocali(data.erroriLocali
+            .filter((x: any) => x && typeof x.messaggio === 'string')
+            .map((x: any) => ({ id: String(x.id || Math.random()),
+              messaggio: pulisciTestoErrore(x.messaggio), time: Number(x.time) || 0 })).slice(0, 20));
+          if (Array.isArray(data.codaTelemetria)) setCodaTelemetria(data.codaTelemetria
+            .filter((x: any) => x && typeof x.tipo === 'string')
+            .map((x: any) => ({ id: String(x.id || Math.random()), tipo: x.tipo.slice(0, 40),
+              dettaglio: String(x.dettaglio || '').slice(0, 60), time: Number(x.time) || 0 })).slice(-100));
           if (typeof data.sorpreseAttive === 'boolean') setSorpreseAttive(data.sorpreseAttive);
           if (['rara', 'normale', 'spesso'].includes(data.frequenzaSorprese)) setFrequenzaSorprese(data.frequenzaSorprese);
           if (typeof data.offlineMode === 'boolean') setOfflineMode(data.offlineMode);
@@ -3134,11 +3252,11 @@ export default function App() {
     const timerSalvataggio = setTimeout(() => {
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
+      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria }),
     ).catch(() => {});
     }, 350);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria, storageReady]);
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -3431,7 +3549,7 @@ export default function App() {
     const righe = [...players]
       .sort((a, b) => (partita.punti[b.id] || 0) - (partita.punti[a.id] || 0))
       .map((pl, i) => `${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} ${pl.name}: ${partita.punti[pl.id] || 0} punti · 🔥 ${partita.strisceMax[pl.id] || 0}`);
-    return `🎲 Paga Pegno! ${g.emoji} ${g.nome} · Round ${Math.min(partita.round, ROUND_PARTITA)}/${ROUND_PARTITA}\n` +
+    return `🎲 Paga Pegno! ${g.emoji} ${g.nome} · Round ${Math.min(partita.round, configRemota.rounds)}/${configRemota.rounds}\n` +
       `${righe.join('\n')}\nChi perde paga pegno! 😂 Codice invito: ${codiceReferral} #PagaPegno`;
   }
   async function condividiRisultatoPartita() {
@@ -3777,14 +3895,14 @@ export default function App() {
         history: [...(record?.history || []),
           { giorno: oggiKey, evento: `${eventoOggi.emoji} ${eventoOggi.nome}` }].slice(-30) },
     }));
-    registraStat(chi.id, { sfide: 1, punti: PUNTI.sfidaGiornaliera });
+    registraStat(chi.id, { sfide: 1, punti: configRemota.points.daily });
     setPlayers((prev) => prev.map((pl) => (pl.id === chi.id
-      ? { ...pl, stagionePuntiExtra: (pl.stagionePuntiExtra || 0) + PUNTI.sfidaGiornaliera } : pl)));
+      ? { ...pl, stagionePuntiExtra: (pl.stagionePuntiExtra || 0) + configRemota.points.daily } : pl)));
     aggiungiNotifica('🌅 Sfida giornaliera fatta!',
-      `${chi.name}: +${PUNTI.sfidaGiornaliera} punti Lega, serie di ${streak} ${streak === 1 ? 'giorno' : 'giorni'}!`, 'info');
+      `${chi.name}: +${configRemota.points.daily} punti Lega, serie di ${streak} ${streak === 1 ? 'giorno' : 'giorni'}!`, 'info');
     commentoEventoIa({
       tipo: 'sfida-giorno', nome: chi.name, faccia: '🌅', effetto: 'sfida', importante: true,
-      annuncio: `Sfida del giorno fatta, ${chi.name}! ${eventoOggi.nome}. Più ${PUNTI.sfidaGiornaliera} punti Lega! Serie di ${streak} giorni!`,
+      annuncio: `Sfida del giorno fatta, ${chi.name}! ${eventoOggi.nome}. Più ${configRemota.points.daily} punti Lega! Serie di ${streak} giorni!`,
       contesto: `Sfida del giorno completata: ${eventoOggi.nome}, serie ${streak} giorni.`,
     });
     festa();
@@ -6176,7 +6294,7 @@ export default function App() {
   ];
 
   // Ricerca giochi (anche senza accenti) + solo preferiti con la stella.
-  const giochiFiltrati = GIOCHI.filter((g) => {
+  const giochiFiltrati = GIOCHI.filter((g) => !configRemota.gamesDisabled.includes(g.id)).filter((g) => {
     if (onlyFavorites && !favoriteGames.includes(g.id)) return false;
     const cerca = normalizzaPerFiltro(gameSearch.trim());
     return !cerca || normalizzaPerFiltro(g.nome).includes(cerca);
@@ -6243,12 +6361,17 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
   // --- 0.4.0 Flusso partita: pre-partita -> round -> riepilogo ---
   const filtroAttivo: 'family' | 'serata' = kidsMode ? 'family' : filtroHome;
   const giochiPiramide = CATALOGO_GIOCHI.filter((g) =>
-    filtroAttivo === 'family' ? g.family : g.serata);
+    !configRemota.gamesDisabled.includes(g.id)
+    && (filtroAttivo === 'family' ? g.family : g.serata));
   function giocoCatalogo(id: Screen) {
     return CATALOGO_GIOCHI.find((g) => g.id === id)
       || CATALOGO_GIOCHI[0];
   }
   function apriPrePartita(id: Screen) {
+    if (configRemota.gamesDisabled.includes(id)) {
+      Alert.alert('⏸ Gioco in pausa', 'Questo gioco è spento dal creatore per ora. Scegline un altro!');
+      return;
+    }
     suono('musica');
     setObbligo('');
     setPreGiocoId(id);
@@ -6279,7 +6402,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     accodaAzione('partita-iniziata', giocoId);
     suono('musica');
     const g = giocoCatalogo(giocoId);
-    parla(`Partita a ${g.nome}! Round 1 di ${ROUND_PARTITA}. Tocca a ${players[idx]?.name || 'giocatore'}.`);
+    parla(`Partita a ${g.nome}! Round 1 di ${configRemota.rounds}. Tocca a ${players[idx]?.name || 'giocatore'}.`);
     setScreen('partita');
   }
   // Avanza turno; giro completo dei giocatori = nuovo round.
@@ -6289,7 +6412,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       const round = p.round + 1;
       return {
         p: { ...p, round, azioniRound: 0, turnoIdx: (p.turnoIdx + 1) % Math.max(1, players.length) },
-        fine: round > ROUND_PARTITA,
+        fine: round > configRemota.rounds,
       };
     }
     return {
@@ -6338,7 +6461,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     const chi = giocatoreTurno();
     if (!chi) return;
     const striscia = partita.strisce[chi.id] || 0;
-    const guadagno = Math.round(PUNTI_BASE_ROUND * moltiplicatoreStriscia(striscia));
+    const guadagno = Math.round(configRemota.points.roundBase * moltiplicatoreStriscia(striscia, configRemota));
     const nuovaStriscia = striscia + 1;
     registraStat(chi.id, { roundVinti: 1, roundGiocati: 1, punti: guadagno });
     commentoEventoIa({
@@ -6346,8 +6469,8 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       nome: chi.name, faccia: nuovaStriscia >= 2 ? '🔥' : '🏆',
       effetto: nuovaStriscia >= 2 ? 'striscia' : 'vittoria',
       importante: nuovaStriscia >= 3,
-      annuncio: `${chi.name} vince il round! ${guadagno} punti, striscia ${nuovaStriscia}, prossimo moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`,
-      contesto: `Round vinto, ${guadagno} punti, striscia ${nuovaStriscia}, moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`,
+      annuncio: `${chi.name} vince il round! ${guadagno} punti, striscia ${nuovaStriscia}, prossimo moltiplicatore ${testoMoltiplicatore(nuovaStriscia, configRemota)}.`,
+      contesto: `Round vinto, ${guadagno} punti, striscia ${nuovaStriscia}, moltiplicatore ${testoMoltiplicatore(nuovaStriscia, configRemota)}.`,
     });
     dopoAzione({
       ...partita,
@@ -6372,7 +6495,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     setPenalita({
       playerId: chi.id, tipo: 'obbligo',
       testo: caso(poolPenalita()),
-      secondi: 60, fase: 'attesa', sfidaLampo: '',
+      secondi: configRemota.timers.penaltySec, fase: 'attesa', sfidaLampo: '',
     });
     commentoEventoIa({
       tipo: 'penalita', nome: chi.name, faccia: '😜', effetto: 'pegno', importante: true,
@@ -6398,11 +6521,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     }
     setPartita({
       ...partita,
-      punti: { ...partita.punti, [chi.id]: (partita.punti[chi.id] || 0) + 5 },
+      punti: { ...partita.punti, [chi.id]: (partita.punti[chi.id] || 0) + configRemota.points.bonus },
       bonusUsati: { ...partita.bonusUsati, [chi.id]: true },
     });
     suono('fatto');
-    parla(`Bonus per ${chi.name}: più 5 punti!`);
+    parla(`Bonus per ${chi.name}: più ${configRemota.points.bonus} punti!`);
   }
   function cambiaTipoPenalita(tipo: PenalitaStato['tipo']) {
     if (!penalita) return;
@@ -6410,7 +6533,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     setPenalitaMostra(false);
     if (tipo === 'vergogna' && chi) setVergognaId(chi.id);
     setPenalita({
-      ...penalita, tipo, secondi: 60, fase: 'attesa', sfidaLampo: '',
+      ...penalita, tipo, secondi: configRemota.timers.penaltySec, fase: 'attesa', sfidaLampo: '',
       testo: tipo === 'vergogna'
         ? 'Gira la Ruota della vergogna: corona buffa e titolo comico, solo se vuoi.'
         : caso(poolPenalita()),
@@ -6429,7 +6552,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     if (!penalita) return;
     // Riscatto: sfida lampo per evitare la punizione.
     const sfida = caso(SFIDE_LAMPO);
-    setPenalita({ ...penalita, fase: 'riscatto', secondi: 30, sfidaLampo: sfida });
+    setPenalita({ ...penalita, fase: 'riscatto', secondi: configRemota.timers.redemptionSec, sfidaLampo: sfida });
     const chiR = players.find((pl) => pl.id === penalita.playerId);
     commentoEventoIa({
       tipo: 'riscatto', nome: chiR?.name, faccia: '⚡', effetto: 'sorpresa', importante: true,
@@ -6442,7 +6565,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     const chi = players.find((pl) => pl.id === penalita.playerId);
     let p = partita;
     if (chi && esito !== 'passa') {
-      const bonus = esito === 'fatto' ? PUNTI.obbligo : 3;
+      const bonus = esito === 'fatto' ? configRemota.points.obligation : configRemota.points.redemption;
       p = { ...p, punti: { ...p.punti, [chi.id]: (p.punti[chi.id] || 0) + bonus } };
       registraStat(chi.id, { punti: bonus, obblighi: esito === 'fatto' ? 1 : 0 });
       if (esito === 'fatto') {
@@ -6470,10 +6593,12 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
   // --- 0.4.1 funzioni rete/sorprese/sicurezza/analytics ---
   function registraEvento(campo: 'eventi' | 'bug' | 'sorprese' | 'segnalazioni') {
     setAnalytics((prev) => ({ ...prev, [campo]: prev[campo] + 1 }));
+    registraTelemetria(campo);
   }
   function registraModalita(giocoId: Screen) {
     setAnalytics((prev) => ({ ...prev, eventi: prev.eventi + 1,
       modalita: { ...prev.modalita, [giocoId]: (prev.modalita[giocoId] || 0) + 1 } }));
+    registraTelemetria('modalita-giocata', giocoId);
   }
   function accodaAzione(tipo: string, dettaglio: string) {
     // Ogni azione resta in coda locale finché un vero canale realtime
@@ -6526,12 +6651,12 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
   }
   useEffect(() => {
     if (!partita || partita.premiata || !sorpreseAttive || penalita || sorpresa) return;
-    const ms = frequenzaSorprese === 'rara' ? 180000 : frequenzaSorprese === 'spesso' ? 45000 : 90000;
+    const ms = (frequenzaSorprese === 'rara' ? Math.max(180, configRemota.timers.surpriseSec * 2) : frequenzaSorprese === 'spesso' ? Math.min(45, configRemota.timers.surpriseSec) : configRemota.timers.surpriseSec) * 1000;
     const timer = setInterval(mostraSorpresa, ms);
     return () => clearInterval(timer);
     // mostraSorpresa usa stato corrente; timer ricreato ai cambi chiave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partita, sorpreseAttive, frequenzaSorprese, penalita, sorpresa, filtroAttivo, kidsMode]);
+  }, [partita, sorpreseAttive, frequenzaSorprese, penalita, sorpresa, filtroAttivo, kidsMode, configRemota.timers.surpriseSec]);
 
   function urlRealtime() {
     try {
@@ -6608,6 +6733,163 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     return () => { try { ws?.close(); } catch (e) {} };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [realtimeAttivo, offlineMode, iaSupabaseUrl, iaChiavePubblica]);
+
+  // --- 0.4.4 Controllo remoto: fetch, editor creatore, telemetria ---
+  function registraTelemetria(tipo: string, dettaglio = '') {
+    if (!telemetriaConsensoRef.current) return;
+    setCodaTelemetria((prev) => [...prev.slice(-99), {
+      id: `t${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      tipo: tipo.slice(0, 40), dettaglio: dettaglio.slice(0, 60), time: Date.now(),
+    }]);
+  }
+  useEffect(() => { telemetriaConsensoRef.current = telemetriaConsenso; }, [telemetriaConsenso]);
+  useEffect(() => { registraTelemetria('schermata', screen); }, [screen]);
+  // Cattura errori JS locali (tipo Crashlytics, ma solo sul telefono):
+  // messaggio ripulito, niente email/link/dati personali, max 20.
+  useEffect(() => {
+    const eu = (globalThis as any).ErrorUtils;
+    if (!eu || typeof eu.getGlobalHandler !== 'function') return;
+    const precedente = eu.getGlobalHandler();
+    eu.setGlobalHandler((errore: any, fatale?: boolean) => {
+      setErroriLocali((prev) => [{
+        id: `e${Date.now()}`, time: Date.now(),
+        messaggio: pulisciTestoErrore(`${fatale ? 'Fatale: ' : ''}${errore?.message || errore}`),
+      }, ...prev].slice(0, 20));
+      if (typeof precedente === 'function') precedente(errore, fatale);
+    });
+    return () => { try { eu.setGlobalHandler(precedente); } catch (e) {} };
+  }, []);
+  async function scaricaConfigRemota(manuale = false) {
+    if (configInCorso) return;
+    if (offlineMode) {
+      setConfigStato(`✈️ Offline: uso cache config v${configRemota.version}.`);
+      if (manuale) Alert.alert('✈️ Offline', 'Uso la config salvata sul telefono.');
+      return;
+    }
+    const base = iaSupabaseUrl.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base) || !iaChiavePubblica.trim()) {
+      setConfigStato(`Cache config v${configRemota.version}. Server non collegato: manca indirizzo o chiave pubblica nell’area creatore.`);
+      if (manuale) Alert.alert('☁️ Non collegato', 'Manca indirizzo o chiave pubblica nell’area creatore. Uso la cache.');
+      return;
+    }
+    setConfigInCorso(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const risposta = await fetch(
+        `${base}/rest/v1/app_config?id=eq.paga-pegno&select=version,config,updated_at`,
+        { headers: { apikey: iaChiavePubblica.trim(),
+            Authorization: `Bearer ${iaChiavePubblica.trim()}` },
+          signal: controller.signal });
+      if (!risposta.ok) throw new Error(`HTTP ${risposta.status}`);
+      const righe = await risposta.json();
+      const riga = Array.isArray(righe) ? righe[0] : null;
+      if (!riga || !riga.config) throw new Error('tabella vuota');
+      const cfg = pulisciConfigRemota({ ...riga.config,
+        version: riga.version ?? riga.config.version,
+        updatedAt: riga.updated_at || riga.config.updatedAt });
+      if (cfg.version < configRemota.version) {
+        setConfigStato(`Server v${cfg.version} più vecchia della cache v${configRemota.version}: tengo la cache.`);
+        return;
+      }
+      setConfigRemota(cfg); setConfigBozza(cfg);
+      setConfigUltimoFetch(Date.now());
+      setConfigStato(`✅ Config v${cfg.version} scaricata dal server e salvata in cache.`);
+      registraTelemetria('config-scaricata', `v${cfg.version}`);
+      if (manuale) Alert.alert('✅ Config aggiornata', `Versione ${cfg.version} attiva subito, senza store.`);
+    } catch (e: any) {
+      setConfigStato(`⚠️ Server non raggiungibile (${pulisciTestoErrore(e?.message || e)}): uso cache config v${configRemota.version}.`);
+      if (manuale) Alert.alert('⚠️ Non scaricata', 'Server o tabella non pronti. Uso la cache salvata: il gioco continua.');
+    } finally { clearTimeout(timer); setConfigInCorso(false); }
+  }
+  // Scarica all'apertura (una volta) appena i dati locali sono pronti.
+  useEffect(() => {
+    if (!storageReady || configFetchFattoRef.current) return;
+    configFetchFattoRef.current = true;
+    scaricaConfigRemota(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageReady]);
+  function applicaBozzaLocale() {
+    const cfg = pulisciConfigRemota({ ...configBozza,
+      version: Math.max(configBozza.version, configRemota.version) });
+    setConfigRemota(cfg); setConfigBozza(cfg);
+    setConfigStato(`🧪 Config v${cfg.version} applicata solo su questo telefono (prova creatore).`);
+    Alert.alert('🧪 Prova locale', 'Attiva solo qui. Per tutti: pubblica sul server.');
+  }
+  function preparaSqlConfig() {
+    const cfg = pulisciConfigRemota({ ...configBozza,
+      version: Math.max(configBozza.version, configRemota.version + 1) });
+    setConfigBozza(cfg);
+    const json = JSON.stringify(cfg).replace(/'/g, "''");
+    setConfigSql(
+      `insert into public.app_config (id, version, config) values ('paga-pegno', ${cfg.version}, '${json}'::jsonb)\n` +
+      `on conflict (id) do update set version = excluded.version, config = excluded.config, updated_at = now();`);
+    Alert.alert('📋 SQL pronto', 'Copialo sotto e incollalo in Supabase → SQL Editor → Run. Poi i telefoni scaricano la nuova config.');
+  }
+  async function pubblicaConfigServer() {
+    // Scrittura vera via REST: con la sola chiave pubblica e le
+    // policy consigliate il server la rifiuta (giusto così). Mai
+    // finto successo: si riporta la risposta vera del server.
+    const base = iaSupabaseUrl.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base) || !iaChiavePubblica.trim()) {
+      Alert.alert('☁️ Non collegato', 'Manca indirizzo o chiave pubblica. Usa SQL pronto in Supabase.');
+      return;
+    }
+    const cfg = pulisciConfigRemota({ ...configBozza,
+      version: Math.max(configBozza.version, configRemota.version + 1) });
+    setConfigBozza(cfg); setConfigInCorso(true);
+    try {
+      const risposta = await fetch(`${base}/rest/v1/app_config`, {
+        method: 'POST',
+        headers: { apikey: iaChiavePubblica.trim(),
+          Authorization: `Bearer ${iaChiavePubblica.trim()}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({ id: 'paga-pegno', version: cfg.version, config: cfg }),
+      });
+      if (!risposta.ok) {
+        const testo = pulisciTestoErrore(await risposta.text().catch(() => ''));
+        setConfigStato(`🔒 Server ha rifiutato la scrittura (HTTP ${risposta.status}). Pubblica con SQL in Supabase: è la via sicura.`);
+        Alert.alert('🔒 Non pubblicato', `Il server ha detto no (HTTP ${risposta.status}) ${testo}. Usa “Prepara SQL” e incollalo in Supabase.`);
+        return;
+      }
+      setConfigRemota(cfg);
+      setConfigStato(`✅ Config v${cfg.version} pubblicata sul server davvero.`);
+      Alert.alert('✅ Pubblicata', `Config v${cfg.version} sul server. I telefoni la scaricano all’apertura.`);
+    } catch (e: any) {
+      setConfigStato(`⚠️ Pubblicazione non riuscita: ${pulisciTestoErrore(e?.message || e)}`);
+      Alert.alert('⚠️ Non pubblicato', 'Rete o server non raggiungibile. Usa SQL in Supabase.');
+    } finally { setConfigInCorso(false); }
+  }
+  async function inviaTelemetria() {
+    if (!telemetriaConsenso) {
+      Alert.alert('🔒 Consenso spento', 'Accendi il consenso privacy per inviare dati anonimi.');
+      return;
+    }
+    const endpoint = telemetriaEndpoint.trim();
+    if (!/^https:\/\//i.test(endpoint)) {
+      setTelemetriaStato('Anteprima: nessun endpoint configurato dal creatore. Dati solo sul telefono.');
+      Alert.alert('📊 Anteprima', 'Il creatore deve mettere un endpoint https nell’area creatore. Niente inviato.');
+      return;
+    }
+    if (offlineMode) {
+      setTelemetriaStato(`✈️ Offline: ${codaTelemetria.length} eventi in coda locale.`);
+      return;
+    }
+    try {
+      const risposta = await fetch(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ app: 'paga-pegno', versione: APP_VERSION,
+          inviato: Date.now(), aggregati: analytics,
+          eventi: codaTelemetria, errori: erroriLocali }),
+      });
+      if (!risposta.ok) throw new Error(`HTTP ${risposta.status}`);
+      setCodaTelemetria([]);
+      setTelemetriaStato(`✅ Telemetria anonima inviata davvero (${new Date().toLocaleTimeString('it-IT')}).`);
+    } catch (e: any) {
+      setTelemetriaStato(`⚠️ Invio non riuscito (${pulisciTestoErrore(e?.message || e)}): eventi restano in coda.`);
+    }
+  }
 
   function creaCodiceBackup() {
     const payload = { app: 'paga-pegno', versione: APP_VERSION, creato: Date.now(),
@@ -6787,7 +7069,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
         {!!partita && !['casa', 'pre-partita', 'partita', 'riepilogo', 'modalita'].includes(screen) && (
           <View style={styles.partitaBar}>
             <Text style={styles.partitaBarText}>
-              🎮 Round {Math.min(partita.round, ROUND_PARTITA)}/{ROUND_PARTITA} · Tocca a {giocatoreTurno()?.name || ''} · 🔥 {partita.strisce[giocatoreTurno()?.id || ''] || 0} ({testoMoltiplicatore(partita.strisce[giocatoreTurno()?.id || ''] || 0)})
+              🎮 Round {Math.min(partita.round, configRemota.rounds)}/{configRemota.rounds} · Tocca a {giocatoreTurno()?.name || ''} · 🔥 {partita.strisce[giocatoreTurno()?.id || ''] || 0} ({testoMoltiplicatore(partita.strisce[giocatoreTurno()?.id || ''] || 0, configRemota)})
             </Text>
             <View style={styles.row}>
               <Pressable style={[styles.tab, styles.tabActive]} onPress={() => setScreen('partita')} accessibilityRole="button">
@@ -6831,6 +7113,15 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               <View style={styles.gameGround} />
             </View>
 
+            {!!configRemota.announcement
+              && annuncioVistoVersione !== configRemota.version && (
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📣 Novità</Text>
+                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{configRemota.announcement}</Text>
+                <Bottone testo="✅ Ho capito" colori={['#43A047', '#1B5E20']} piccolo
+                  onPress={() => setAnnuncioVistoVersione(configRemota.version)} />
+              </View>
+            )}
             {/* Home a piramide 0.4.0: filtro rapido in alto, tre
                 blocchi visivi, azione immediata in evidenza. */}
             <View style={styles.filtroRow}>
@@ -6874,7 +7165,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                         <Text style={styles.homeTileEmoji}>{g.emoji}</Text>
                         <Text style={[styles.homeTileNome, notteAttiva && styles.testoNotte]}>{g.nome}</Text>
                         <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>
-                          {PUNTI_BASE_ROUND} punti · striscia 🔥
+                          {configRemota.points.roundBase} punti · striscia 🔥
                         </Text>
                       </Pressable>
                     ))}
@@ -6894,7 +7185,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             {!!partita && (
               <Pressable style={styles.partitaBar} onPress={() => setScreen('partita')} accessibilityRole="button">
                 <Text style={styles.partitaBarText}>
-                  🎮 Partita in corso · Round {Math.min(partita.round, ROUND_PARTITA)}/{ROUND_PARTITA} · Tocca a {giocatoreTurno()?.name || ''} · 🔥 {partita.strisce[giocatoreTurno()?.id || ''] || 0} ({testoMoltiplicatore(partita.strisce[giocatoreTurno()?.id || ''] || 0)}) · Tocca per continuare
+                  🎮 Partita in corso · Round {Math.min(partita.round, configRemota.rounds)}/{configRemota.rounds} · Tocca a {giocatoreTurno()?.name || ''} · 🔥 {partita.strisce[giocatoreTurno()?.id || ''] || 0} ({testoMoltiplicatore(partita.strisce[giocatoreTurno()?.id || ''] || 0, configRemota)}) · Tocca per continuare
                 </Text>
               </Pressable>
             )}
@@ -6984,11 +7275,14 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                 <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📜 Regole</Text>
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{g.regole}</Text>
+                {!!configRemota.rulesText && (
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>📣 {configRemota.rulesText}</Text>
+                )}
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-                  🎮 {ROUND_PARTITA} round · 👥 {players.map((pl) => pl.name).join(', ')}
+                  🎮 {configRemota.rounds} round · 👥 {players.map((pl) => pl.name).join(', ')}
                 </Text>
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-                  ⭐ Vinci round: {PUNTI_BASE_ROUND} punti x moltiplicatore striscia 🔥 (x1 → x3). Sconfitta: striscia a zero.
+                  ⭐ Vinci round: {configRemota.points.roundBase} punti x moltiplicatore striscia 🔥 (x1 → x{String(configRemota.points.streakMax).replace('.', ',')}). Sconfitta: striscia a zero.
                 </Text>
                 <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                   ⏭ Passa sempre possibile · 🙅 Rifiuti un obbligo? Riscatto lampo · 🚫 Mai punti per bere · Allergie e non beve: sempre rispettati · Max {MAX_SHOT} shot
@@ -7043,19 +7337,19 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             <View>
               <View style={[styles.card, styles.tavoloGioco]}>
                 <Text style={styles.tavoloEmoji}>{g.emoji}</Text>
-                <Text style={styles.tavoloTurno}>Round {Math.min(partita.round, ROUND_PARTITA)}/{ROUND_PARTITA}</Text>
+                <Text style={styles.tavoloTurno}>Round {Math.min(partita.round, configRemota.rounds)}/{configRemota.rounds}</Text>
                 <View style={[styles.progressTrack, { alignSelf: 'stretch' }]}>
-                  <View style={[styles.progressFill, { width: `${Math.round(Math.min(partita.round, ROUND_PARTITA) / ROUND_PARTITA * 100)}%`, backgroundColor: '#FFCA28' }]} />
+                  <View style={[styles.progressFill, { width: `${Math.round(Math.min(partita.round, configRemota.rounds) / configRemota.rounds * 100)}%`, backgroundColor: '#FFCA28' }]} />
                 </View>
                 <Text style={styles.tavoloSub}>
-                  ▶️ Tocca a {chi?.name || 'giocatore'} · 🔥 Striscia {striscia} · Moltiplicatore {testoMoltiplicatore(striscia)} · Vinci: {Math.round(PUNTI_BASE_ROUND * moltiplicatoreStriscia(striscia))} punti
+                  ▶️ Tocca a {chi?.name || 'giocatore'} · 🔥 Striscia {striscia} · Moltiplicatore {testoMoltiplicatore(striscia, configRemota)} · Vinci: {Math.round(configRemota.points.roundBase * moltiplicatoreStriscia(striscia, configRemota))} punti
                 </Text>
               </View>
               <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                 <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>⭐ Punti partita</Text>
                 {players.map((pl) => (
                   <Text key={pl.id} style={[styles.text, notteAttiva && styles.testoNotte]}>
-                    {pl.id === chi?.id ? '▶️' : '·'} {pl.name}: {partita.punti[pl.id] || 0} punti · 🔥 {partita.strisce[pl.id] || 0} ({testoMoltiplicatore(partita.strisce[pl.id] || 0)}){partita.bonusUsati[pl.id] ? ' · ⭐ bonus usato' : ''}
+                    {pl.id === chi?.id ? '▶️' : '·'} {pl.name}: {partita.punti[pl.id] || 0} punti · 🔥 {partita.strisce[pl.id] || 0} ({testoMoltiplicatore(partita.strisce[pl.id] || 0, configRemota)}){partita.bonusUsati[pl.id] ? ' · ⭐ bonus usato' : ''}
                   </Text>
                 ))}
               </View>
@@ -7142,7 +7436,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                       <Text style={styles.tabText}>⏭ Passa turno</Text>
                     </Pressable>
                     <Pressable style={styles.tab} onPress={usaBonus} accessibilityRole="button">
-                      <Text style={styles.tabText}>⭐ Bonus +5</Text>
+                      <Text style={styles.tabText}>⭐ Bonus +{configRemota.points.bonus}</Text>
                     </Pressable>
                   </View>
                   <Bottone testo={sorpreseAttive ? '🎉 Sorpresa ora' : '🎉 Sorprese spente in Impostazioni'} colori={['#8E24AA', '#4A148C']} piccolo
@@ -7217,7 +7511,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 ['memory','🃏','Carte classiche','Memory e carte','#1E88E5'],
                 ['giochi','🎲','Giochi da tavolo','9 giochi veri','#43A047'],
                 ['torneo','🏆','Tornei amichevoli','Corona settimanale','#E53935'],
-              ] as [Screen,string,string,string,string][]).map(([dest,emoji,nome,sotto,colore])=>(
+              ] as [Screen,string,string,string,string][]).filter(([dest]) => !configRemota.gamesDisabled.includes(dest)).map(([dest,emoji,nome,sotto,colore])=>(
                 <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=> dest === 'giochi' ? setScreen(dest) : apriPrePartita(dest)} accessibilityRole="button">
                   <Text style={styles.modalitaEmoji}>{emoji}</Text>
                   <Text style={styles.modalitaNome}>{nome}</Text>
@@ -7503,7 +7797,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                 onPress={() => setOfflineMode(!offlineMode)} />
               <Bottone testo="🔄 Sincronizza coda" colori={['#43A047', '#1B5E20']} piccolo onPress={sincronizzaOra} />
               {!!partita && !partita.premiata && (
-                <Bottone testo={`▶️ Riprendi partita · Round ${partita.round}/${ROUND_PARTITA}`} colori={['#E53935', '#B71C1C']}
+                <Bottone testo={`▶️ Riprendi partita · Round ${partita.round}/${configRemota.rounds}`} colori={['#E53935', '#B71C1C']}
                   onPress={() => setScreen('partita')} />
               )}
             </View>
@@ -7828,6 +8122,113 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                     descrizione="Anteprima: serve tabella/regole server">
                     <InterruttoreSiNo value={cloudAttivo} onChange={setCloudAttivo} />
                   </RigaImpostazione>
+                  <Text style={styles.impostazioniNota}>
+                    🎛️ Controllo remoto · attiva v{configRemota.version} · bozza v{configBozza.version}. {configStato}
+                    {'\n'}Sicurezze mai modificabili da remoto: max {MAX_SHOT} shot, Passa sempre, allergie/non beve, mai punti per bere.
+                  </Text>
+                  {([
+                    ['Punti round', configBozza.points.roundBase, (v: number) => setConfigBozza((c) => ({ ...c, points: { ...c.points, roundBase: v } })), 1],
+                    ['Punti obbligo', configBozza.points.obligation, (v: number) => setConfigBozza((c) => ({ ...c, points: { ...c.points, obligation: v } })), 1],
+                    ['Punti riscatto', configBozza.points.redemption, (v: number) => setConfigBozza((c) => ({ ...c, points: { ...c.points, redemption: v } })), 1],
+                    ['Bonus', configBozza.points.bonus, (v: number) => setConfigBozza((c) => ({ ...c, points: { ...c.points, bonus: v } })), 1],
+                    ['Sfida giorno', configBozza.points.daily, (v: number) => setConfigBozza((c) => ({ ...c, points: { ...c.points, daily: v } })), 5],
+                    ['Round partita', configBozza.rounds, (v: number) => setConfigBozza((c) => ({ ...c, rounds: v })), 1],
+                    ['Timer penalità sec', configBozza.timers.penaltySec, (v: number) => setConfigBozza((c) => ({ ...c, timers: { ...c.timers, penaltySec: v } })), 10],
+                    ['Timer riscatto sec', configBozza.timers.redemptionSec, (v: number) => setConfigBozza((c) => ({ ...c, timers: { ...c.timers, redemptionSec: v } })), 5],
+                    ['Sorprese ogni sec', configBozza.timers.surpriseSec, (v: number) => setConfigBozza((c) => ({ ...c, timers: { ...c.timers, surpriseSec: v } })), 15],
+                  ] as [string, number, (v: number) => void, number][]).map(([nome, valore, cambia, passo]) => (
+                    <View key={nome} style={styles.rowBetween}>
+                      <Text style={styles.impostazioniNota}>{nome}: {valore}</Text>
+                      <View style={styles.row}>
+                        <Pressable style={styles.tab} accessibilityRole="button" accessibilityLabel={`Meno ${nome}`}
+                          onPress={() => cambia(valore - passo)}>
+                          <Text style={styles.tabText}>➖</Text>
+                        </Pressable>
+                        <Pressable style={styles.tab} accessibilityRole="button" accessibilityLabel={`Più ${nome}`}
+                          onPress={() => cambia(valore + passo)}>
+                          <Text style={styles.tabText}>➕</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ))}
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.impostazioniNota}>
+                      Moltiplicatore striscia: +{String(configBozza.points.streakStep).replace('.', ',')} fino a x{String(configBozza.points.streakMax).replace('.', ',')}
+                    </Text>
+                    <View style={styles.row}>
+                      <Pressable style={styles.tab} accessibilityRole="button"
+                        onPress={() => setConfigBozza((c) => ({ ...c, points: { ...c.points,
+                          streakStep: Math.max(0, Math.round((c.points.streakStep - 0.25) * 100) / 100) } }))}>
+                        <Text style={styles.tabText}>➖</Text>
+                      </Pressable>
+                      <Pressable style={styles.tab} accessibilityRole="button"
+                        onPress={() => setConfigBozza((c) => ({ ...c, points: { ...c.points,
+                          streakStep: Math.min(1, Math.round((c.points.streakStep + 0.25) * 100) / 100) } }))}>
+                        <Text style={styles.tabText}>➕</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                  <TextInput value={configBozza.announcement}
+                    onChangeText={(v) => setConfigBozza((c) => ({ ...c, announcement: v.slice(0, 140) }))}
+                    placeholder="Annuncio in Home (vuoto = niente)" maxLength={140} style={styles.input} />
+                  <TextInput value={configBozza.rulesText}
+                    onChangeText={(v) => setConfigBozza((c) => ({ ...c, rulesText: v.slice(0, 220) }))}
+                    placeholder="Regola extra in pre-partita (vuoto = niente)" maxLength={220} style={styles.input} />
+                  <Text style={styles.impostazioniNota}>Giochi accesi/spenti (Quiz sempre acceso):</Text>
+                  <View style={styles.row}>
+                    {CATALOGO_GIOCHI.map((g) => {
+                      const spento = configBozza.gamesDisabled.includes(g.id);
+                      return (
+                        <Pressable key={g.id} style={[styles.tab, !spento && styles.tabActive]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${g.nome} ${spento ? 'spento' : 'acceso'}`}
+                          onPress={() => {
+                            if (g.id === 'quiz') { Alert.alert('❓ Quiz sempre acceso', 'Serve almeno un gioco per tutti.'); return; }
+                            setConfigBozza((c) => ({ ...c, gamesDisabled: spento
+                              ? c.gamesDisabled.filter((x) => x !== g.id)
+                              : [...c.gamesDisabled, g.id] }));
+                          }}>
+                          <Text style={styles.tabText}>{spento ? '⏸' : '✅'} {g.emoji} {g.nome}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <Pressable onPress={() => scaricaConfigRemota(true)} disabled={configInCorso} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>{configInCorso ? 'Scarico…' : '⬇️ Scarica config dal server'}</Text>
+                  </Pressable>
+                  <Pressable onPress={applicaBozzaLocale} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>🧪 Prova bozza solo qui</Text>
+                  </Pressable>
+                  <Pressable onPress={preparaSqlConfig} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>📋 Prepara SQL per Supabase</Text>
+                  </Pressable>
+                  {!!configSql && (
+                    <TextInput value={configSql} multiline selectTextOnFocus style={styles.input} />
+                  )}
+                  <Pressable onPress={pubblicaConfigServer} disabled={configInCorso} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>☁️ Prova pubblica sul server</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { setConfigBozza(CONFIG_DEFAULT); setConfigSql(''); }} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>♻️ Bozza ai valori base</Text>
+                  </Pressable>
+                  <Text style={styles.impostazioniNota}>
+                    📊 Telemetria anonima · eventi {analytics.eventi} · sorprese {analytics.sorprese} · segnalazioni {analytics.segnalazioni} · bug {analytics.bug} · errori locali {erroriLocali.length} · coda {codaTelemetria.length}
+                    {'\n'}Modalità giocate: {Object.entries(analytics.modalita).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(' · ') || 'ancora niente'}
+                    {'\n'}{telemetriaStato}
+                  </Text>
+                  {erroriLocali.slice(0, 5).map((e) => (
+                    <Text key={e.id} style={styles.impostazioniNota}>🐞 {e.messaggio}</Text>
+                  ))}
+                  <TextInput value={telemetriaEndpoint}
+                    onChangeText={(v) => setTelemetriaEndpoint(v.trim().slice(0, 300))}
+                    placeholder="Endpoint telemetria https://… (vuoto = anteprima)"
+                    autoCapitalize="none" autoCorrect={false} keyboardType="url" style={styles.input} />
+                  <Pressable onPress={inviaTelemetria} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>📤 Invia telemetria anonima</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { setErroriLocali([]); setCodaTelemetria([]); }} style={styles.impostazioniBottoneNero}>
+                    <Text style={styles.impostazioniBottoneNeroText}>🧹 Pulisci errori e coda</Text>
+                  </Pressable>
                   <Pressable
                     onPress={() => setCreatoreAperto(false)}
                     style={styles.impostazioniBottoneNero}
@@ -7879,6 +8280,20 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                   setSyncStato(v ? '✈️ Offline: azioni in coda sul telefono.' : '📶 Online: puoi sincronizzare la coda.');
                 }} />
               </RigaImpostazione>
+              <RigaImpostazione icona="📊" nome="Dati anonimi di gioco"
+                descrizione={telemetriaConsenso
+                  ? 'SÌ: eventi anonimi, nessun nome. Invio solo se il creatore ha messo un endpoint'
+                  : 'NO: niente eventi raccolti né inviati'}>
+                <InterruttoreSiNo value={telemetriaConsenso} onChange={(v) => {
+                  setTelemetriaConsenso(v);
+                  telemetriaConsensoRef.current = v;
+                  if (!v) { setCodaTelemetria([]); setTelemetriaStato('Spenta: coda anonima cancellata, nessun invio.'); }
+                  else setTelemetriaStato('Consenso acceso: eventi anonimi in coda locale, invio solo a endpoint creatore.');
+                }} />
+              </RigaImpostazione>
+              <RigaImpostazione icona="🎛️" nome="Regole aggiornate"
+                descrizione={`Config v${configRemota.version} · ${configStato}`}
+                onPress={() => scaricaConfigRemota(true)} />
               <RigaImpostazione icona="☁️" nome="Salvataggi e rete"
                 descrizione="Cloud, backup, segnalazioni, dati locali"
                 onPress={() => setScreen('sistema')} />
@@ -8615,7 +9030,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
             <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🌅 Sfida del Giorno</Text>
             <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
               Evento rotante: cambia ogni giorno, uguale per tutti su questo telefono.
-              Fatta una volta al giorno: +{PUNTI.sfidaGiornaliera} punti Lega e serie di giorni.
+              Fatta una volta al giorno: +{configRemota.points.daily} punti Lega e serie di giorni.
               Mai punti per bere. Passa sempre possibile.
             </Text>
             <Text style={styles.obbligo}>{eventoOggi.emoji} {eventoOggi.nome}\n{eventoOggi.missione}</Text>
@@ -8651,7 +9066,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                   .map((h) => `${h.giorno.slice(5)} ${h.evento}`).join(' · ')}
               </Text>
             )}
-            <Bottone testo={`✅ Sfida fatta! (+${PUNTI.sfidaGiornaliera} punti Lega)`}
+            <Bottone testo={`✅ Sfida fatta! (+${configRemota.points.daily} punti Lega)`}
               colori={['#FB8C00', '#E65100']} onPress={completaSfidaGiornaliera} />
             <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Torna domani per la nuova missione e continua la serie!</Text>
           </View>
