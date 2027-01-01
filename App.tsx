@@ -140,6 +140,13 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.3 — condivisione nativa risultati/penalità con
+// consenso, invito referral locale e premi anteprima; commenti
+// vocali dinamici IA del dado su
+// penitenze, sorprese, round, striscia, sfida del giorno e
+// riepilogo: stessa voce umana, effetti sonori generati in app
+// (voce+vibrazione, nessuna soundboard esterna), fallback comico
+// locale se IA spenta/offline. Mai insulti, consensi invariati.
 // Versione 0.4.1 — sorprese dal vivo Family/Serata, coda offline,
 // salvataggi locali/cloud anteprima, segnalazioni, analytics locali.
 // Realtime WebSocket preparato: nessun finto collegato senza server.
@@ -421,6 +428,13 @@ const SORPRESE_SERATA: Omit<Sorpresa, 'id' | 'family'>[] = [
   { emoji: '🤫', titolo: 'Segreto gentile', testo: 'Uno racconta una cosa buffa successa a lui. Chi vuole passa.' },
   { emoji: '💃', titolo: 'Ballo di gruppo', testo: '30 secondi di ballo insieme, anche da seduti.' },
   { emoji: '🏆', titolo: 'Titolo comico', testo: 'Il gruppo inventa un titolo comico per il giocatore di turno.' },
+];
+// Premi referral in anteprima: nessun premio finto già dato.
+const PREMI_REFERRAL = [
+  { giocatori: 1, premio: '🪙 100 monete' },
+  { giocatori: 3, premio: '🎲 Dado speciale' },
+  { giocatori: 5, premio: '💎 7 giorni Premium' },
+  { giocatori: 10, premio: '👑 Titolo Ambasciatore' },
 ];
 type AzioneCoda = { id: string; tipo: string; dettaglio: string; time: number };
 type Segnalazione = { id: string; tipo: string; nome: string; testo: string; time: number; stato: string };
@@ -1076,6 +1090,54 @@ const FRASI_VINCE = [
   '{nome} è in forma smagliante: vittoria pulita, pegno agli altri!',
   'Vince {nome}! Registratelo, perché potrebbe non ricapitare!',
 ];
+// --- 0.4.3 Commenti dinamici del dado: fallback comico locale ---
+// Usati subito e sempre disponibili; l'IA aggiunge una battuta
+// nuova solo se collegata. Mai insulti, mai bere come premio.
+type TipoCommentoDado = 'penalita' | 'sorpresa' | 'round-vinto' | 'round-perso'
+  | 'striscia' | 'sfida-giorno' | 'riepilogo' | 'riscatto';
+type FrequenzaCommenti = 'rara' | 'normale' | 'spesso';
+const FRASI_COMMENTO_DADO: Record<TipoCommentoDado, string[]> = {
+  penalita: [
+    '{nome}, scena tua! Il pegno aspetta solo il tuo stile!',
+    'Coraggio {nome}: fai ridere tutti e la corona buffa trema!',
+    '{nome}, respira e sorridi: questo pegno diventerà leggenda!',
+  ],
+  sorpresa: [
+    'Energia nuova in tavola! Il dado balla già da solo!',
+    'Sorpresa riuscita: qui nessuno si annoia, parola di dado!',
+    'Che colpo di scena! Anche la ruota sta applaudendo!',
+  ],
+  'round-vinto': [
+    '{nome} vola! Gli altri guardano e prendono appunti!',
+    'Round tuo, {nome}! Il dado fa l’inchino, quasi!',
+    '{nome} è caldo caldo: attenti, potrebbe vincere ancora!',
+  ],
+  'round-perso': [
+    '{nome}, niente paura: il prossimo round può cambiare tutto!',
+    'Round andato, {nome}, ma la serata è ancora lunga!',
+    '{nome}, sorridi: anche i campioni inciampano sul dado!',
+  ],
+  striscia: [
+    '{nome} è in fiamme di bravura! Striscia da campione!',
+    'Attenzione: {nome} non si ferma più, il dado è stupito!',
+    '{nome}, che serie! La fortuna ti sta facendo l’occhiolino!',
+  ],
+  'sfida-giorno': [
+    '{nome}, sfida del giorno domata! Il calendario applaude!',
+    'Giorno vinto, {nome}! Domani il dado prepara un’altra sorpresa!',
+    '{nome} segna un altro giorno da campione!',
+  ],
+  riepilogo: [
+    'Che partita! Risate, pegni e un campione da incoronare!',
+    'Fine spettacolo: il dado chiede già la rivincita!',
+    'Serata da ricordare: tutti bravi, uno un po’ più fortunato!',
+  ],
+  riscatto: [
+    '{nome}, riscatto lampo: velocità e sorriso, via!',
+    'Ultima occasione buffa, {nome}: stupisci il dado!',
+    '{nome}, sfida lampo accettata: il pubblico trattiene il fiato!',
+  ],
+};
 // --- Dado parlante: reagisce a TUTTI i giocatori, col nome ---
 // Richiami "Dai, sbrigati!" quando uno ci mette troppo a rispondere
 // o a fare l'obbligo: divertenti, mai offensivi, sempre più buffi.
@@ -1646,7 +1708,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.2';
+const APP_VERSION = '0.4.3';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2533,6 +2595,14 @@ export default function App() {
   const [friends, setFriends] = useState<Friend[]>([]);
   const [friendName, setFriendName] = useState('');
   const [friendLanguage, setFriendLanguage] = useState('it');
+  // 0.4.3 referral locale: codice stabile, inviti condivisi e
+  // giocatori portati segnati sul telefono. Premi solo anteprima.
+  const [codiceReferral, setCodiceReferral] = useState(
+    () => `PEGNO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
+  const [invitiCondivisi, setInvitiCondivisi] = useState(0);
+  const [giocatoriPortati, setGiocatoriPortati] = useState<string[]>([]);
+  const [nomePortato, setNomePortato] = useState('');
+  const [condivisioniFatte, setCondivisioniFatte] = useState(0);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [themeId, setThemeId] = useState('classico');
   // Secondo gruppo "tutti e 5": squadre, obblighi dei giocatori,
@@ -2617,6 +2687,12 @@ export default function App() {
   const [iaChiavePubblica, setIaChiavePubblica] = useState('');
   const [iaStato, setIaStato] = useState('');
   const [iaInCorso, setIaInCorso] = useState(false);
+  // 0.4.3: commenti IA partita + frequenza, salvati sul telefono.
+  const [commentiIaAttivi, setCommentiIaAttivi] = useState(true);
+  const [frequenzaCommenti, setFrequenzaCommenti] = useState<FrequenzaCommenti>('normale');
+  const ultimoCommentoIaRef = useRef(0);
+  const commentoIaTokenRef = useRef(0);
+  const ultimoAnnuncioEventoRef = useRef(0);
   const [creatoreCodice, setCreatoreCodice] = useState('');
   const [creatoreAperto, setCreatoreAperto] = useState(false);
   const [ultimaAttivitaDado, setUltimaAttivitaDado] = useState(0);
@@ -2910,6 +2986,13 @@ export default function App() {
           }
           if (typeof data.dadoGelosoAttivo === 'boolean') setDadoGelosoAttivo(data.dadoGelosoAttivo);
           if (typeof data.iaDadoAttiva === 'boolean') setIaDadoAttiva(data.iaDadoAttiva);
+          if (typeof data.codiceReferral === 'string' && /^PEGNO-[A-Z0-9]{4,12}$/.test(data.codiceReferral)) setCodiceReferral(data.codiceReferral);
+          if (typeof data.invitiCondivisi === 'number') setInvitiCondivisi(Math.max(0, Math.floor(data.invitiCondivisi) || 0));
+          if (Array.isArray(data.giocatoriPortati)) setGiocatoriPortati(
+            data.giocatoriPortati.filter((x: any) => typeof x === 'string').map((x: string) => x.slice(0, 40)).slice(0, 100));
+          if (typeof data.condivisioniFatte === 'number') setCondivisioniFatte(Math.max(0, Math.floor(data.condivisioniFatte) || 0));
+          if (typeof data.commentiIaAttivi === 'boolean') setCommentiIaAttivi(data.commentiIaAttivi);
+          if (['rara', 'normale', 'spesso'].includes(data.frequenzaCommenti)) setFrequenzaCommenti(data.frequenzaCommenti);
           if (typeof data.iaSupabaseUrl === 'string' && data.iaSupabaseUrl.trim()) setIaSupabaseUrl(data.iaSupabaseUrl.trim().slice(0, 200));
           if (typeof data.iaChiavePubblica === 'string'
             && !data.iaChiavePubblica.trim().startsWith('sb_secret')) {
@@ -3051,11 +3134,11 @@ export default function App() {
     const timerSalvataggio = setTimeout(() => {
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
+      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
     ).catch(() => {});
     }, 350);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -3110,7 +3193,7 @@ export default function App() {
   // Suoni e musichetta senza nuove dipendenze: vibrazione + voce/toni
   // comici in coda dopo gli annunci (niente stop, così non tagliano
   // la voce comica). Interruttore soundsOn salvato sul telefono.
-  function suono(tipo: 'ruota' | 'vittoria' | 'pegno' | 'fatto' | 'musica' | 'dadi') {
+  function suono(tipo: 'ruota' | 'vittoria' | 'pegno' | 'fatto' | 'musica' | 'dadi' | 'sorpresa' | 'striscia' | 'sfida' | 'riepilogo') {
     if (!soundsOn) return;
     const effetti: Record<string, { vibra: number[]; jingle: string; pitch: number }> = {
       ruota: { vibra: [0, 60, 60, 60, 60, 60, 60, 140], jingle: 'Tic tic tic tic… taaa!', pitch: 1.16 },
@@ -3119,6 +3202,12 @@ export default function App() {
       fatto: { vibra: [0, 90, 60, 90, 60, 180], jingle: 'Bravo, bravo, bravo!', pitch: 1.12 },
       musica: { vibra: [0, 90, 70, 90, 70, 90, 70, 220], jingle: 'La la la, chi perde paga pegno, la la la!', pitch: 1.1 },
       dadi: { vibra: [0, 50, 50, 50, 50, 110], jingle: 'Toc toc toc!', pitch: 1.16 },
+      // Effetti 0.4.3 generati in app: voce del dado + vibrazione,
+      // nessuna soundboard esterna e nessuna nuova dipendenza.
+      sorpresa: { vibra: [0, 70, 50, 70, 50, 180], jingle: 'Ta daaa! Sorpresa!', pitch: 1.18 },
+      striscia: { vibra: [0, 80, 45, 80, 45, 80, 45, 220], jingle: 'Fuoco fuoco fuoco! Che striscia!', pitch: 1.15 },
+      sfida: { vibra: [0, 110, 60, 110, 60, 240], jingle: 'Sfida del giorno! Campione!', pitch: 1.13 },
+      riepilogo: { vibra: [0, 130, 70, 130, 70, 130, 70, 320], jingle: 'Ta ta ta taaa! Che partita!', pitch: 1.12 },
     };
     const e = effetti[tipo];
     try {
@@ -3291,15 +3380,106 @@ export default function App() {
     parla(`${name} aggiunto agli amici!`);
   }
 
+  function testoInvitoReferral(nome = '') {
+    // Nessun link finto: codice vero locale, da usare quando
+    // l'app sarà pubblicata. Chi riceve lo scrive in Amici.
+    return `🎲 ${nome ? `Ciao ${nome}! ` : ''}Gioca a Paga Pegno! con me: ` +
+      'giochi da tavola, chi perde paga pegno 😂 ' +
+      `Il mio codice invito è ${codiceReferral}. ` +
+      'Scaricala quando esce e scrivi il codice in Amici e inviti. #PagaPegno';
+  }
+  async function condividiNativo(titolo: string, messaggio: string, url?: string) {
+    // Foglio di condivisione del telefono: sceglie l'utente dove
+    // mandare. Nessuna pubblicazione social automatica/finta.
+    try {
+      const esito = await Share.share({ title: titolo, message: messaggio, url });
+      if (esito.action === Share.sharedAction) {
+        setCondivisioniFatte((v) => v + 1);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      Alert.alert(titolo, messaggio);
+      return false;
+    }
+  }
+  async function condividiInvitoReferral(nome = '') {
+    const fatto = await condividiNativo('Invito Paga Pegno!', testoInvitoReferral(nome));
+    if (fatto) {
+      setInvitiCondivisi((v) => v + 1);
+      aggiungiNotifica('✉️ Invito condiviso', `Codice ${codiceReferral} condiviso.`, 'invito');
+    }
+  }
   async function invitaAmico(f: Friend) {
-    const codice = `PEGNO-${f.name.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8) || 'AMICO'}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const testo = `🎲 Ciao ${f.name}! Ti invito a giocare a Paga Pegno! ` +
-      `Giochi da tavola con obbligo per chi perde, chat, emoji e tornei. ` +
-      `Codice invito: ${codice}. Lingua partita: ${linguaDi(f.language).flag} ${linguaDi(f.language).nome}. ` +
-      `Chi perde paga pegno! 😂`;
-    aggiungiNotifica('✉️ Invito pronto', `Invito per ${f.name} creato, codice ${codice}.`, 'invito');
-    try { await Share.share({ message: testo, title: 'Invito Paga Pegno!' }); }
-    catch (e) { Alert.alert('Invito pronto da copiare', testo); }
+    await condividiInvitoReferral(f.name);
+  }
+  function segnaGiocatorePortato() {
+    const nome = nomePortato.trim().slice(0, 40);
+    if (!nome) { Alert.alert('Scrivi il nome', 'Scrivi chi è arrivato a giocare col tuo codice.'); return; }
+    if (giocatoriPortati.some((x) => x.toLowerCase() === nome.toLowerCase())) {
+      Alert.alert('Già segnato', `${nome} è già nella lista locale.`); return;
+    }
+    setGiocatoriPortati((prev) => [...prev, nome].slice(0, 100));
+    setNomePortato('');
+    aggiungiNotifica('🎉 Nuovo giocatore', `${nome} segnato col codice ${codiceReferral}. Premi in anteprima.`, 'invito');
+    parla(`${nome} è arrivato! Giocatori portati: ${giocatoriPortati.length + 1}.`);
+    festa();
+  }
+  function testoClassificaPartita() {
+    if (!partita) return '';
+    const g = giocoCatalogo(partita.giocoId);
+    const righe = [...players]
+      .sort((a, b) => (partita.punti[b.id] || 0) - (partita.punti[a.id] || 0))
+      .map((pl, i) => `${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`} ${pl.name}: ${partita.punti[pl.id] || 0} punti · 🔥 ${partita.strisceMax[pl.id] || 0}`);
+    return `🎲 Paga Pegno! ${g.emoji} ${g.nome} · Round ${Math.min(partita.round, ROUND_PARTITA)}/${ROUND_PARTITA}\n` +
+      `${righe.join('\n')}\nChi perde paga pegno! 😂 Codice invito: ${codiceReferral} #PagaPegno`;
+  }
+  async function condividiRisultatoPartita() {
+    if (!partita) return;
+    await condividiNativo('Risultato Paga Pegno!', testoClassificaPartita());
+  }
+  function condividiFotoClipPenalita() {
+    // Consenso prima di aprire galleria e prima di condividere.
+    // Obbligo segreto: il testo segreto non entra mai nel messaggio.
+    Alert.alert(
+      '📸 Foto/clip penalità',
+      'Solo se tutti sono d’accordo. Scegli una foto o clip dalla galleria, poi decidi tu dove condividerla. Se dici no, non succede niente.',
+      [
+        { text: 'No, privato', style: 'cancel' },
+        {
+          text: 'Sì, scegli',
+          onPress: async () => {
+            try {
+              const permesso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+              if (!permesso.granted) {
+                Alert.alert('Permesso negato', 'Niente galleria: la penalità resta privata e si gioca lo stesso.');
+                return;
+              }
+              const esito = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images', 'videos'], quality: 0.8,
+              });
+              if (esito.canceled || !esito.assets?.length) return;
+              const uri = esito.assets[0].uri;
+              const chi = penalita ? players.find((pl) => pl.id === penalita.playerId) : undefined;
+              const dettaglio = penalita && penalita.tipo !== 'segreto' && penalita.fase !== 'riscatto'
+                ? ` Penalità: ${penalita.testo}` : '';
+              const messaggio = `🎲 Paga Pegno! ${chi ? `${chi.name} ha pagato pegno!` : 'Penalità fatta!'}${dettaglio} ` +
+                `Chi perde paga, chi vince ride! 😂 Codice invito: ${codiceReferral} #PagaPegno`;
+              Alert.alert(
+                'Condividere foto/clip?',
+                'Ultimo controllo: vuoi aprire il foglio di condivisione del telefono? Scegli tu dove mandarla.',
+                [
+                  { text: 'No, tienila privata', style: 'cancel' },
+                  { text: 'Sì, condividi', onPress: () => { void condividiNativo('Penalità Paga Pegno!', messaggio, uri); } },
+                ],
+              );
+            } catch (e) {
+              Alert.alert('Non riuscita', 'Foto/clip non aperta. Nessun problema: resta tutto privato.');
+            }
+          },
+        },
+      ],
+    );
   }
 
   function sfidaAmico(f: Friend) {
@@ -3602,7 +3782,11 @@ export default function App() {
       ? { ...pl, stagionePuntiExtra: (pl.stagionePuntiExtra || 0) + PUNTI.sfidaGiornaliera } : pl)));
     aggiungiNotifica('🌅 Sfida giornaliera fatta!',
       `${chi.name}: +${PUNTI.sfidaGiornaliera} punti Lega, serie di ${streak} ${streak === 1 ? 'giorno' : 'giorni'}!`, 'info');
-    parla(`Sfida del giorno fatta, ${chi.name}! ${eventoOggi.nome}. Più ${PUNTI.sfidaGiornaliera} punti Lega! Serie di ${streak} giorni!`);
+    commentoEventoIa({
+      tipo: 'sfida-giorno', nome: chi.name, faccia: '🌅', effetto: 'sfida', importante: true,
+      annuncio: `Sfida del giorno fatta, ${chi.name}! ${eventoOggi.nome}. Più ${PUNTI.sfidaGiornaliera} punti Lega! Serie di ${streak} giorni!`,
+      contesto: `Sfida del giorno completata: ${eventoOggi.nome}, serie ${streak} giorni.`,
+    });
     festa();
   }
 
@@ -4149,6 +4333,7 @@ export default function App() {
   async function chiediIaDado(
     tipo: 'domanda' | 'commento' | 'grintoso',
     testo: string,
+    timeoutMs = 12000,
   ): Promise<string | null> {
     if (!iaDadoAttiva) return null;
     const base = iaSupabaseUrl.trim().replace(/\/+$/, '');
@@ -4156,7 +4341,7 @@ export default function App() {
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base)) return null;
     if (!chiavePubblica || chiavePubblica.startsWith('sb_secret')) return null;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const risposta = await fetch(`${base}/functions/v1/bright-function`, {
         method: 'POST',
@@ -4187,6 +4372,63 @@ export default function App() {
     } finally {
       clearTimeout(timer);
     }
+  }
+  // 0.4.3: commento vocale dinamico sugli eventi di partita.
+  // L'annuncio essenziale + battuta locale parte subito con la
+  // stessa voce umana del dado; l'IA (bright-function) aggiunge
+  // una frase nuova dopo, senza bloccare il gioco. Se IA spenta,
+  // offline o lenta: resta il fallback comico locale. Frequenza:
+  // rara = solo eventi importanti, normale = con pausa, spesso =
+  // quasi sempre. Mai insulti, mai alcol, Passa sempre possibile.
+  function commentoEventoIa(opzioni: {
+    tipo: TipoCommentoDado;
+    nome?: string;
+    annuncio: string;
+    contesto: string;
+    faccia?: string;
+    effetto?: 'vittoria' | 'pegno' | 'fatto' | 'musica' | 'sorpresa' | 'striscia' | 'sfida' | 'riepilogo';
+    importante?: boolean;
+  }) {
+    const nome = opzioni.nome || 'Campione';
+    const locale = fraseComica(FRASI_COMMENTO_DADO[opzioni.tipo], nome);
+    ultimoAnnuncioEventoRef.current = Date.now();
+    if (opzioni.effetto) suono(opzioni.effetto);
+    if (dadoParlanteAttivo && voceComicaAttiva) {
+      dadoDice(`${opzioni.annuncio} ${locale}`, opzioni.faccia || '🎲');
+    } else if (voceComicaAttiva) {
+      parla(opzioni.annuncio);
+    }
+    if (!commentiIaAttivi || !iaDadoAttiva || !dadoParlanteAttivo || !voceComicaAttiva) return;
+    const ora = Date.now();
+    const pausa = frequenzaCommenti === 'spesso' ? 4000 : 15000;
+    if (frequenzaCommenti === 'rara' && !opzioni.importante) return;
+    if (!opzioni.importante && ora - ultimoCommentoIaRef.current < pausa) return;
+    ultimoCommentoIaRef.current = ora;
+    const token = ++commentoIaTokenRef.current;
+    const prompt = [
+      'Sei Pegnetto, dado comico di Paga Pegno. Una sola frase breve,',
+      'massimo 18 parole, in italiano, divertente e gentile.',
+      'Mai insulti, mai umiliare, mai incoraggiare a bere alcol,',
+      'mai premi per bere. Ricorda che si può sempre passare.',
+      kidsMode || filtroHome === 'family' ? 'Modalità Family: dolce, zero alcol.' : 'Modalità Serata: allegra e sicura.',
+      `Evento: ${opzioni.tipo}. Giocatore: ${nome}. Contesto: ${opzioni.contesto}`,
+    ].join(' ');
+    chiediIaDado('commento', prompt, 6000)
+      .then((ia) => {
+        if (!ia || token !== commentoIaTokenRef.current) return;
+        const pulita = ia.replace(/\s+/g, ' ').trim().slice(0, 180);
+        // Ultima difesa: niente alcol/insulti anche se l'IA sbaglia.
+        if (!pulita || /(alcol|shot|birra|vino|vodka|whisky)/i.test(pulita)) return;
+        if (analizzaTestoChat(pulita, 'forte').trovata) return;
+        // Aspetta che l'annuncio essenziale finisca: niente tagli.
+        const attesa = Math.min(8000, 2600 + opzioni.annuncio.length * 55);
+        setTimeout(() => {
+          if (token === commentoIaTokenRef.current) {
+            dadoDice(pulita, opzioni.faccia || '🤖');
+          }
+        }, attesa);
+      })
+      .catch(() => {});
   }
   async function provaIaDado() {
     if (iaInCorso) return;
@@ -6072,9 +6314,12 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     }
     setPartita({ ...p, premiata: true });
     setPenalita(null);
-    suono('vittoria');
     setBurst((b) => b + 1);
-    if (vincitore) parla(`Partita finita! Vince ${vincitore.name} con ${p.punti[vincitore.id] || 0} punti!`);
+    if (vincitore) commentoEventoIa({
+      tipo: 'riepilogo', nome: vincitore.name, faccia: '🏆', effetto: 'riepilogo', importante: true,
+      annuncio: `Partita finita! Vince ${vincitore.name} con ${p.punti[vincitore.id] || 0} punti!`,
+      contesto: `Riepilogo partita ${giocoCatalogo(p.giocoId).nome}: vince ${vincitore.name} con ${p.punti[vincitore.id] || 0} punti, striscia massima ${p.strisceMax[vincitore.id] || 0}.`,
+    });
     setScreen('riepilogo');
   }
   function dopoAzione(p: PartitaStato) {
@@ -6083,7 +6328,10 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     if (fine) { chiudiPartita(prossima); return; }
     setPartita(prossima);
     const chi = giocatoreTurno(prossima);
-    if (chi) parla(`Round ${prossima.round}. Tocca a ${chi.name}.`);
+    // Non tagliare il commento dell'evento appena successo.
+    if (chi && Date.now() - ultimoAnnuncioEventoRef.current > 9000) {
+      parla(`Round ${prossima.round}. Tocca a ${chi.name}.`);
+    }
   }
   function vinciRound() {
     if (!partita || penalita) return;
@@ -6093,8 +6341,14 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     const guadagno = Math.round(PUNTI_BASE_ROUND * moltiplicatoreStriscia(striscia));
     const nuovaStriscia = striscia + 1;
     registraStat(chi.id, { roundVinti: 1, roundGiocati: 1, punti: guadagno });
-    suono('vittoria');
-    parla(`${chi.name} vince il round! ${guadagno} punti, striscia ${nuovaStriscia}, prossimo moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`);
+    commentoEventoIa({
+      tipo: nuovaStriscia >= 2 ? 'striscia' : 'round-vinto',
+      nome: chi.name, faccia: nuovaStriscia >= 2 ? '🔥' : '🏆',
+      effetto: nuovaStriscia >= 2 ? 'striscia' : 'vittoria',
+      importante: nuovaStriscia >= 3,
+      annuncio: `${chi.name} vince il round! ${guadagno} punti, striscia ${nuovaStriscia}, prossimo moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`,
+      contesto: `Round vinto, ${guadagno} punti, striscia ${nuovaStriscia}, moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`,
+    });
     dopoAzione({
       ...partita,
       punti: { ...partita.punti, [chi.id]: (partita.punti[chi.id] || 0) + guadagno },
@@ -6120,8 +6374,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
       testo: caso(poolPenalita()),
       secondi: 60, fase: 'attesa', sfidaLampo: '',
     });
-    suono('pegno');
-    parla(`${chi.name} perde il round, striscia azzerata. Penalità: fai l’obbligo, passa, oppure rifiuta e fai il riscatto lampo.`);
+    commentoEventoIa({
+      tipo: 'penalita', nome: chi.name, faccia: '😜', effetto: 'pegno', importante: true,
+      annuncio: `${chi.name} perde il round, striscia azzerata. Penalità: fai l’obbligo, passa, oppure rifiuta e fai il riscatto lampo.`,
+      contesto: 'Round perso e penalità da scegliere: obbligo, passa sempre, oppure riscatto lampo.',
+    });
   }
   function passaTurno() {
     if (!partita) return;
@@ -6158,12 +6415,27 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
         ? 'Gira la Ruota della vergogna: corona buffa e titolo comico, solo se vuoi.'
         : caso(poolPenalita()),
     });
+    commentoEventoIa({
+      tipo: 'penalita', nome: chi?.name, faccia: '👑', effetto: 'pegno',
+      annuncio: tipo === 'vergogna'
+        ? 'Ruota della vergogna scelta! Corona buffa solo se vuoi, passa sempre.'
+        : tipo === 'segreto'
+          ? 'Obbligo segreto scelto! Lo vede solo chi deve farlo.'
+          : 'Obbligo scelto! Passa sempre possibile.',
+      contesto: `Tipo penalità scelto: ${tipo}. Passa sempre possibile.`,
+    });
   }
   function rifiutaPenalita() {
     if (!penalita) return;
     // Riscatto: sfida lampo per evitare la punizione.
-    setPenalita({ ...penalita, fase: 'riscatto', secondi: 30, sfidaLampo: caso(SFIDE_LAMPO) });
-    parla('Riscatto lampo! Completa la sfida e niente penalità.');
+    const sfida = caso(SFIDE_LAMPO);
+    setPenalita({ ...penalita, fase: 'riscatto', secondi: 30, sfidaLampo: sfida });
+    const chiR = players.find((pl) => pl.id === penalita.playerId);
+    commentoEventoIa({
+      tipo: 'riscatto', nome: chiR?.name, faccia: '⚡', effetto: 'sorpresa', importante: true,
+      annuncio: 'Riscatto lampo! Completa la sfida e niente penalità.',
+      contesto: `Riscatto lampo scelto al posto della penalità: ${sfida}`,
+    });
   }
   function risolviPenalita(esito: 'fatto' | 'riscatto' | 'passa') {
     if (!partita || !penalita) return;
@@ -6178,15 +6450,20 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
           ? { ...pl, obblighiFatti: pl.obblighiFatti + 1, stagioneObblighi: (pl.stagioneObblighi || 0) + 1 }
           : pl));
       }
-      parla(esito === 'fatto'
-        ? `Obbligo fatto, ${chi.name}! Più ${bonus} punti.`
-        : `Riscatto riuscito, ${chi.name}! Niente penalità, più ${bonus} punti.`);
+      commentoEventoIa({
+        tipo: esito === 'fatto' ? 'penalita' : 'riscatto',
+        nome: chi.name, faccia: '🎉', effetto: 'fatto', importante: true,
+        annuncio: esito === 'fatto'
+          ? `Obbligo fatto, ${chi.name}! Più ${bonus} punti.`
+          : `Riscatto riuscito, ${chi.name}! Niente penalità, più ${bonus} punti.`,
+        contesto: esito === 'fatto' ? 'Penalità/obbligo completato con successo.' : 'Riscatto lampo riuscito, penalità evitata.',
+      });
     } else if (chi) {
       parla(`${chi.name} passa la penalità. Nessun blocco, si continua!`);
+      ultimoAnnuncioEventoRef.current = Date.now();
     }
     setPenalita(null);
     setPenalitaMostra(false);
-    suono('fatto');
     dopoAzione(p);
   }
 
@@ -6225,13 +6502,27 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     setSorpresa({ ...scelta, id: `sorpresa${Date.now()}`, family });
     registraEvento('sorprese');
     accodaAzione('sorpresa', scelta.titolo);
-    suono('musica');
-    parla(`Sorpresa! ${scelta.titolo}. ${scelta.testo} Passa sempre possibile.`);
+    commentoEventoIa({
+      tipo: 'sorpresa', nome: giocatoreTurno()?.name, faccia: scelta.emoji,
+      effetto: 'sorpresa', importante: true,
+      annuncio: `Sorpresa! ${scelta.titolo}. ${scelta.testo} Passa sempre possibile.`,
+      contesto: `Sorpresa dal vivo ${family ? 'Family' : 'Serata'}: ${scelta.titolo}. ${scelta.testo}`,
+    });
   }
   function chiudiSorpresa(fatta: boolean) {
+    const titolo = sorpresa?.titolo || 'Sorpresa';
     if (sorpresa) accodaAzione(fatta ? 'sorpresa-fatta' : 'sorpresa-passata', sorpresa.titolo);
     setSorpresa(null);
-    parla(fatta ? 'Sorpresa fatta! Energia alle stelle!' : 'Sorpresa passata. Nessun blocco, si continua!');
+    if (fatta) {
+      commentoEventoIa({
+        tipo: 'sorpresa', nome: giocatoreTurno()?.name, faccia: '🎉', effetto: 'fatto',
+        annuncio: 'Sorpresa fatta! Energia alle stelle!',
+        contesto: `Sorpresa completata: ${titolo}.`,
+      });
+    } else {
+      parla('Sorpresa passata. Nessun blocco, si continua!');
+      ultimoAnnuncioEventoRef.current = Date.now();
+    }
   }
   useEffect(() => {
     if (!partita || partita.premiata || !sorpreseAttive || penalita || sorpresa) return;
@@ -6797,6 +7088,8 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                   <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                     ⏭ Passa sempre, senza punizione · 🚫 Mai bere come penalità
                   </Text>
+                  <Bottone testo="📸 Foto/clip penalità · solo col consenso" colori={['#8E24AA', '#4A148C']} piccolo
+                    onPress={condividiFotoClipPenalita} />
                   {penalita.fase === 'riscatto' ? (
                     <View>
                       <Bottone testo="✅ Riscatto fatto · niente penalità" colori={['#43A047', '#1B5E20']}
@@ -6854,6 +7147,8 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                   </View>
                   <Bottone testo={sorpreseAttive ? '🎉 Sorpresa ora' : '🎉 Sorprese spente in Impostazioni'} colori={['#8E24AA', '#4A148C']} piccolo
                     onPress={() => sorpreseAttive ? mostraSorpresa() : setScreen('impostazioni')} />
+                  <Bottone testo="📤 Condividi risultato round" colori={['#039BE5', '#01579B']} piccolo
+                    onPress={condividiRisultatoPartita} />
                   <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                     {offlineMode ? '✈️ Offline: azioni in coda locale' : `☁️ Coda sync: ${codaSync.length}`} · Partita salvata sul telefono
                   </Text>
@@ -6893,6 +7188,12 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                   </Text>
                 ))}
               </View>
+              <Bottone testo="📤 Condividi risultato" colori={['#039BE5', '#01579B']}
+                onPress={condividiRisultatoPartita} />
+              <Bottone testo="📸 Foto/clip penalità · col consenso" colori={['#8E24AA', '#4A148C']} piccolo
+                onPress={condividiFotoClipPenalita} />
+              <Bottone testo="✉️ Invita un amico · codice referral" colori={['#00897B', '#004D40']} piccolo
+                onPress={() => condividiInvitoReferral()} />
               <Bottone testo="🔁 Rivincita" colori={['#E53935', '#B71C1C']}
                 onPress={() => avviaPartita(partita.giocoId)} />
               <Bottone testo="⚡ Nuova sfida" colori={['#0277BD', '#01579B']}
@@ -7450,6 +7751,23 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                   : 'No: solo frasi comiche locali'}>
                 <InterruttoreSiNo value={iaDadoAttiva} onChange={setIaDadoAttiva} />
               </RigaImpostazione>
+              <RigaImpostazione icona="💬" nome="Commenti IA in partita"
+                descrizione={commentiIaAttivi
+                  ? 'Penitenze, sorprese, round e riepilogo'
+                  : 'No: solo battute locali'}>
+                <InterruttoreSiNo value={commentiIaAttivi} onChange={setCommentiIaAttivi} />
+              </RigaImpostazione>
+              <RigaImpostazione icona="⏱️" nome="Frequenza commenti"
+                valore={frequenzaCommenti === 'rara' ? 'Rara' : frequenzaCommenti === 'spesso' ? 'Spesso' : 'Normale'}
+                onPress={() => setImpostazioneAperta(impostazioneAperta === 'commenti-ia' ? null : 'commenti-ia')} />
+              {impostazioneAperta === 'commenti-ia' && ([
+                ['rara', 'Rara · solo momenti importanti'],
+                ['normale', 'Normale · con calma'],
+                ['spesso', 'Spesso · quasi ogni evento'],
+              ] as [FrequenzaCommenti, string][]).map(([id, nome]) => (
+                <OpzioneImpostazione key={id} nome={nome} selezionata={frequenzaCommenti === id}
+                  onPress={() => { setFrequenzaCommenti(id); setImpostazioneAperta(null); }} />
+              ))}
               <RigaImpostazione icona="🔐" nome="Area creatore IA"
                 valore={creatoreAperto ? 'Aperta' : 'Chiusa'}
                 descrizione="Indirizzo e chiave pubblica, nascosti ai clienti"
@@ -9762,6 +10080,34 @@ Tocca una voce per provarla subito.
                       onPress={() => setFriends((prev) => prev.filter((x) => x.id !== f.id))} />
                   </View>
                 </View>
+              ))}
+            </View>
+
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎁 Porta giocatori</Text>
+              <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                Il tuo codice: {codiceReferral}
+              </Text>
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                Inviti condivisi: {invitiCondivisi} · Giocatori portati: {giocatoriPortati.length} · Condivisioni: {condivisioniFatte}. Salvato su questo telefono. Nessun link finto: il codice si usa alla pubblicazione.
+              </Text>
+              <Bottone testo="📤 Condividi invito" colori={['#00897B', '#004D40']}
+                onPress={() => condividiInvitoReferral()} />
+              <TextInput style={[styles.input, notteAttiva && styles.inputNotte]}
+                placeholder="Nome di chi è arrivato col tuo codice" value={nomePortato}
+                onChangeText={setNomePortato} maxLength={40} />
+              <Bottone testo="✅ È arrivato a giocare" colori={['#43A047', '#1B5E20']} piccolo
+                onPress={segnaGiocatorePortato} />
+              {giocatoriPortati.length > 0 && (
+                <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  Portati da te: {giocatoriPortati.join(', ')}
+                </Text>
+              )}
+              <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🏆 Premi anteprima</Text>
+              {PREMI_REFERRAL.map((r) => (
+                <Text key={r.giocatori} style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                  {giocatoriPortati.length >= r.giocatori ? '✅' : '🔒'} {r.giocatori} {r.giocatori === 1 ? 'giocatore' : 'giocatori'} · {r.premio} · presto
+                </Text>
               ))}
             </View>
 
