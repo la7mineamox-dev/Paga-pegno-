@@ -343,7 +343,7 @@ type Screen =
 // Social, Premi); i giochi veri stanno in Giochi. Il bottone
 // Indietro dell'header torna sempre alla sezione della schermata.
 const TITOLI_SCHERMATA: Record<Screen, string> = {
-  casa: 'Home', giochi: 'Giochi', personalizza: 'Personalizza',
+  casa: 'Giochi', giochi: 'Giochi', personalizza: 'Personalizza',
   classifica: 'Classifiche', impostazioni: 'Impostazioni',
   serata: 'Serata', sfide: 'Sfide', social: 'Social', premi: 'Premi',
   verita: 'Verità o Obbligo', reazione: 'Reazione veloce',
@@ -379,8 +379,8 @@ const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   'obbligo-mondiale': 'sfide',
   'obbligo-segreto': 'sfide', 'verita-estrema': 'sfide',
   amici: 'social', online: 'social', squadre: 'social', citta: 'social',
-  famiglie: 'social', locali: 'social', video: 'social', profilo: 'social',
-  account: 'social',
+  famiglie: 'social', locali: 'social', video: 'social', profilo: 'casa',
+  account: 'profilo',
   'ruota-premi': 'premi', medaglie: 'premi', premium: 'premi',
   modalita: 'casa', negozio: 'casa',
   'pre-partita': 'modalita', partita: 'modalita', riepilogo: 'casa', sistema: 'social', mazzi: 'serata',
@@ -430,7 +430,6 @@ const SEZIONI_MENU: SezioneMenu[] = [
       { screen: 'famiglie', emoji: '🏠', nome: 'Classifica famiglie', descrizione: 'Punti di famiglia' },
       { screen: 'locali', emoji: '🏪', nome: 'Classifica locali', descrizione: 'Locali più forti in città' },
       { screen: 'video', emoji: '🎵', nome: 'Video TikTok', descrizione: 'Solo se vuoi. Mai obbligatorio' },
-      { screen: 'profilo', emoji: '🪪', nome: 'Profilo', descrizione: 'Foto, bio, città, medaglie' },
       { screen: 'account', emoji: '👤', nome: 'Account', descrizione: 'Facebook, Instagram, TikTok o email' },
       { screen: 'sistema', emoji: '☁️', nome: 'Salvataggi e rete', descrizione: 'Offline, cloud, segnalazioni' },
     ],
@@ -1876,7 +1875,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.9';
+const APP_VERSION = '0.5.0'; // 0.5.0: giochi in prima schermata; Profilo da solo in alto accanto a Impostazioni, schermate separate.
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -7292,41 +7291,24 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
         {screen === 'casa' ? (
           <View>
             <View style={styles.gameTopBar}>
-              <Pressable onPress={() => setScreen('profilo')} style={styles.gameProfileBtn}
-                accessibilityLabel="Apri il profilo" accessibilityRole="button">
-                {selected ? avatarDi(selected, 46) : <Text style={styles.gameTopEmoji}>😀</Text>}
-                <View style={styles.gameLevelBadge}>
-                  <Text style={styles.gameLevelBadgeText}>{livelloHome.livello.emoji}</Text>
-                </View>
+              <Pressable onPress={() => setScreen('mascotte')} accessibilityLabel="Parla col Dado Maranza" accessibilityRole="button">
+                <DadoVivo size={58} faccia={dadoFace} urgente={dadoUrgente} />
               </Pressable>
-              <Pressable onPress={() => setScreen('classifica')} style={styles.gamePill}
-                accessibilityLabel="Punti Lega, apri le classifiche" accessibilityRole="button">
-                <Text style={styles.gamePillEmoji}>💎</Text>
-                <Text style={styles.gamePillText}>{puntiLegaHome.toLocaleString('it-IT')}</Text>
-                <View style={styles.gamePlus}><Text style={styles.gamePlusText}>+</Text></View>
+              <View style={styles.flex}>
+                <Text style={styles.topBarTitle}>Paga Pegno!</Text>
+                <Text style={styles.topBarSub}>🎮 Giochi</Text>
+              </View>
+              <Pressable onPress={() => setScreen('profilo')} style={styles.topBarBtn}
+                accessibilityLabel="Apri il Profilo" accessibilityRole="button">
+                <Text style={styles.topBarBtnEmoji}>🪪</Text>
+                <Text style={styles.topBarBtnText}>Profilo</Text>
               </Pressable>
-              <Pressable onPress={() => setScreen('premium')} style={styles.gamePill}
-                accessibilityLabel="Punti serata, apri il negozio Premium" accessibilityRole="button">
-                <Text style={styles.gamePillEmoji}>🪙</Text>
-                <Text style={styles.gamePillText}>{moneteSerataHome.toLocaleString('it-IT')}</Text>
-                <View style={styles.gamePlus}><Text style={styles.gamePlusText}>+</Text></View>
-              </Pressable>
-              <Pressable onPress={() => setScreen('amici')} style={styles.gameGearBtn}
-                accessibilityLabel="Notifiche" accessibilityRole="button">
-                <Text style={styles.gearText}>🔔{notificheNonLette ? notificheNonLette : ''}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setScreen('impostazioni')}
-                style={styles.gameGearBtn}
-                accessibilityLabel="Apri le impostazioni"
-                accessibilityRole="button"
-              >
-                <Text style={styles.gearText}>⚙️</Text>
+              <Pressable onPress={() => setScreen('impostazioni')} style={styles.topBarBtn}
+                accessibilityLabel="Apri le Impostazioni" accessibilityRole="button">
+                <Text style={styles.topBarBtnEmoji}>⚙️</Text>
+                <Text style={styles.topBarBtnText}>Impost.</Text>
               </Pressable>
             </View>
-            <Pressable onPress={() => setScreen('premium')} style={styles.hubVip} accessibilityRole="button">
-              <Text style={styles.hubVipText}>{premiumAttivo ? '👑 VIP Premium attivo' : '💎 VIP Premium · 3 giorni gratis'}</Text>
-            </Pressable>
             {(ascoltoAttivo || ascoltoVuoleRef.current) && (
               <Pressable onPress={() => spegniAscolto()} style={styles.ascoltoSpia}
                 accessibilityLabel="Il dado sta ascoltando. Tocca per spegnere subito il microfono">
@@ -7349,13 +7331,17 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={styles.navBackText}>← {TITOLI_SCHERMATA[GENITORE_SCHERMATA[screen]]}</Text>
               </Pressable>
               <Text style={styles.navTitle} numberOfLines={1}>{TITOLI_SCHERMATA[screen]}</Text>
-              <Pressable
-                onPress={() => setScreen(screen === 'impostazioni' ? 'casa' : 'impostazioni')}
-                style={[styles.gameGearBtn, screen === 'impostazioni' && styles.gearBtnActive]}
-                accessibilityLabel="Apri le impostazioni"
-                accessibilityRole="button"
-              >
-                <Text style={styles.gearText}>⚙️</Text>
+              <Pressable onPress={() => setScreen('profilo')}
+                style={[styles.topBarBtn, screen === 'profilo' && styles.topBarBtnActive]}
+                accessibilityLabel="Apri il Profilo" accessibilityRole="button">
+                <Text style={styles.topBarBtnEmoji}>🪪</Text>
+                <Text style={styles.topBarBtnText}>Profilo</Text>
+              </Pressable>
+              <Pressable onPress={() => setScreen('impostazioni')}
+                style={[styles.topBarBtn, screen === 'impostazioni' && styles.topBarBtnActive]}
+                accessibilityLabel="Apri le Impostazioni" accessibilityRole="button">
+                <Text style={styles.topBarBtnEmoji}>⚙️</Text>
+                <Text style={styles.topBarBtnText}>Impost.</Text>
               </Pressable>
             </View>
             {(ascoltoAttivo || ascoltoVuoleRef.current) && (
@@ -7393,41 +7379,8 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
 
         {screen === 'casa' && (
           <View>
-            {/* Home essenziale 0.3.1: dado, Gioca, le 4 cose principali
-                e le 4 sezioni. Nient'altro: il resto vive nelle sezioni. */}
-            <View style={[styles.gameScene, notteAttiva && styles.gameSceneNotte]}>
-              <Text style={styles.gameStars}>✨ ⭐ ✨ 🎈 ✨ ⭐ ✨</Text>
-              <Pressable style={styles.homeDiceCol} onPress={() => setScreen('mascotte')}
-                accessibilityLabel="Parla col dado" accessibilityRole="button">
-                <Animated.View style={{ transform: [{ translateY: mascotBounce }] }}>
-                  <DadoVivo size={118} faccia={dadoFace} urgente={dadoUrgente} />
-                </Animated.View>
-                <View style={styles.gameDiceName}>
-                  <Text style={styles.gameDiceNameText}>{mascotte.emoji} {mascotte.nome}</Text>
-                </View>
-                <Text style={styles.gameDiceBubble} numberOfLines={2}>💬 {mascotMsg}</Text>
-              </Pressable>
-              <View style={styles.gameLeagueBar}>
-                <Text style={styles.gameLeagueText}>
-                  {livelloHome.livello.emoji} {selected ? selected.name : 'Giocatore'} · Livello {livelloHome.livello.nome}
-                  {livelloHome.prossimo ? ` · ${puntiLegaHome}/${livelloHome.prossimo.soglia} 💎` : ` · ${puntiLegaHome} 💎`}
-                </Text>
-                <View style={styles.gameLeagueTrack}>
-                  <View style={[styles.gameLeagueFill, { width: `${Math.round(livelloHome.avanzamento * 100)}%` }]} />
-                </View>
-              </View>
-              <View style={styles.gameGround} />
-            </View>
-
-            {!!configRemota.announcement
-              && annuncioVistoVersione !== configRemota.version && (
-              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📣 Novità</Text>
-                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{configRemota.announcement}</Text>
-                <Bottone testo="✅ Ho capito" colori={['#43A047', '#1B5E20']} piccolo
-                  onPress={() => setAnnuncioVistoVersione(configRemota.version)} />
-              </View>
-            )}
+            <Text style={[styles.sectionTitle, notteAttiva && styles.titoloNotte]}>🎮 Giochi</Text>
+            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Scegli un gioco. Chi perde paga pegno!</Text>
             {/* Home a piramide 0.4.0: filtro rapido in alto, tre
                 blocchi visivi, azione immediata in evidenza. */}
             <View style={styles.filtroRow}>
@@ -7496,21 +7449,16 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               </Pressable>
             )}
 
-            <Pressable
-              style={({ pressed }) => [styles.gameBigBtn, styles.gameBtnBlue, styles.homeGioca,
-                { transform: [{ scale: pressed ? 0.97 : 1 }], opacity: pressed ? 0.92 : 1 }]}
-              onPress={() => setScreen('modalita')}
-              accessibilityLabel="Gioca ora, scegli modalità"
-              accessibilityRole="button"
-            >
-              <Text style={styles.gameBigBtnEmoji}>🎲</Text>
-              <View style={styles.flex}>
-                <Text style={styles.gameBigBtnTitle}>GIOCA ORA</Text>
-                <Text style={styles.gameBigBtnSub}>Scegli modalità · chi perde paga</Text>
+            {!!configRemota.announcement
+              && annuncioVistoVersione !== configRemota.version && (
+              <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📣 Novità</Text>
+                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{configRemota.announcement}</Text>
+                <Bottone testo="✅ Ho capito" colori={['#43A047', '#1B5E20']} piccolo
+                  onPress={() => setAnnuncioVistoVersione(configRemota.version)} />
               </View>
-              <Text style={styles.gameBigBtnArrow}>▶️</Text>
-            </Pressable>
-
+            )}
+            <Text style={[styles.sezioneTitoloHome, notteAttiva && styles.titoloNotte]}>Altro</Text>
             <View style={[styles.card, notteAttiva && styles.cardNotte]}>
               <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎯 Missioni di oggi</Text>
               {([
@@ -7537,29 +7485,6 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                   <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>{sotto}</Text>
                 </Pressable>))}
             </View>
-            <View style={styles.homeGrid}>
-              {([
-                ['giochi', '🎮', 'Giochi', `${GIOCHI.length} giochi`],
-                ['personalizza', '🎨', 'Personalizza', 'Dadi e Sfondi'],
-                ['classifica', '🏆', 'Classifiche', 'Punti e acqua'],
-                ['impostazioni', '⚙️', 'Impostazioni', 'SÌ / NO'],
-              ] as [Screen, string, string, string][]).map(([dest, emoji, nome, sotto]) => (
-                <Pressable
-                  key={dest}
-                  style={({ pressed }) => [styles.homeTile, notteAttiva && styles.menuRigaNotte,
-                    { transform: [{ scale: pressed ? 0.96 : 1 }], opacity: pressed ? 0.9 : 1 }]}
-                  onPress={() => setScreen(dest)}
-                  accessibilityLabel={nome}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.homeTileEmoji}>{emoji}</Text>
-                  <Text style={[styles.homeTileNome, notteAttiva && styles.testoNotte]}>{nome}</Text>
-                  <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>{sotto}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Text style={[styles.sezioneTitoloHome, notteAttiva && styles.titoloNotte]}>Altro</Text>
             {SEZIONI_MENU.map((sez) => rigaMenu(
               sez.emoji, sez.nome, sez.descrizione, () => setScreen(sez.id),
               sez.id === 'premi' ? premiPronti : sez.id === 'social' ? notificheNonLette : 0,
@@ -8606,15 +8531,6 @@ Modalità, giocatori, shot. Poi scegli il modo.
               <RigaImpostazione icona="☁️" nome="Salvataggi e rete"
                 descrizione="Cloud, backup, segnalazioni, dati locali"
                 onPress={() => setScreen('sistema')} />
-            </GruppoImpostazioni>
-
-            <GruppoImpostazioni titolo="Profilo e account">
-              <RigaImpostazione icona="🪪" nome="Profilo"
-                onPress={() => setScreen('profilo')} />
-              <RigaImpostazione icona="👤" nome="Account"
-                onPress={() => setScreen('account')} />
-              <RigaImpostazione icona="💎" nome="Premium"
-                onPress={() => setScreen('premium')} />
             </GruppoImpostazioni>
 
           </View>
@@ -11044,8 +10960,6 @@ Tocca una voce per provarla subito.
                   <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🏅 Vittorie {selected.wins} · 🎡 Obblighi {selected.obblighiFatti} · 💧 Acqua {selected.water}</Text>
                   <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🏆 Tornei {selected.stagioneTornei || 0} · ⭐ Lega {puntiStagione(selected)} · 🪙 Serata {puntiSerata(selected)}</Text>
                   <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{medaglieDi(selected).filter((m)=>m.sbloccata).map((m)=>m.emoji+' '+m.nome).join(' · ') || '🏅 Nessun trofeo ancora: gioca!'}</Text>
-                  <Bottone testo="🏪 Negozio: dorsi e tabelloni" colori={['#8E24AA','#4A148C']} piccolo onPress={()=>setScreen('negozio')} />
-                  <Bottone testo="🎨 Personalizza dadi e sfondi" colori={['#6A1B9A','#311B92']} piccolo onPress={()=>setScreen('personalizza')} />
                 </View>
                 {(() => {
                   const st = statDi(selected.id);
@@ -11082,8 +10996,6 @@ Tocca una voce per provarla subito.
                       </View>
                     </View>
                   ))}
-                  <Bottone testo="🌅 Sfida del Giorno" colori={['#FB8C00', '#E65100']} piccolo
-                    onPress={() => setScreen('sfida-giornaliera')} />
                 </View>
                   );
                 })()}
@@ -11333,8 +11245,8 @@ Tocca una voce per provarla subito.
                     Dadi e sfondo sono la scelta di tutta l’app su questo telefono:
                     gli speciali si sbloccano da campione settimanale o con Premium.
                   </Text>
-                  <Bottone testo="🎨 Apri Personalizza Dadi e Sfondi" colori={['#6A1B9A', '#311B92']} piccolo
-                    onPress={() => setScreen('personalizza')} />
+                  <Bottone testo="👤 Account" colori={['#00897B', '#004D40']} piccolo
+                    onPress={() => setScreen('account')} />
                 </View>
               </View>
             )}
@@ -12561,6 +12473,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 4, borderBottomColor: '#1B5E20',
   },
   gamePlusText: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', lineHeight: 27 },
+  topBarTitle: { color: '#FFFFFF', fontSize: 25, fontWeight: '900' },
+  topBarSub: { color: '#FFEB3B', fontSize: 16, fontWeight: '900', marginTop: 2 },
+  topBarBtn: {
+    width: 68, minHeight: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: '#000000', paddingVertical: 6,
+  },
+  topBarBtnActive: { backgroundColor: '#FFEB3B' },
+  topBarBtnEmoji: { fontSize: 25, lineHeight: 29 },
+  topBarBtnText: { fontSize: 13, fontWeight: '900', color: '#263238' },
   gameGearBtn: {
     width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: '#000000',
