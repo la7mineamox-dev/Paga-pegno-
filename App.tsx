@@ -612,7 +612,7 @@ function pulisciCarte(v: any, mazzi: MazzoPersonalizzato[]): CartaPersonalizzata
     .slice(0, 300);
 }
 // Sfida giornaliera di un giocatore: ultimo giorno fatto, serie, totale.
-type DailyRecord = { lastDay: string; streak: number; total: number };
+type DailyRecord = { lastDay: string; streak: number; total: number; bestStreak?: number; history?: { giorno: string; evento: string }[] };
 
 const MAX_GIOCATORI = 20;
 const COLORI_SQUADRE: [string, string, string][] = [
@@ -636,6 +636,57 @@ const MISSIONI_GIORNALIERE = [
   '🏅 Gioca una sfida di torneo',
   '📸 Metti o cambia foto profilo o bio',
 ];
+// --- Sfida del Giorno: evento rotante, cambia ogni giorno ---
+type EventoGiorno = { emoji: string; nome: string; missione: string; giocoId: Screen; family: boolean };
+const EVENTI_GIORNO: EventoGiorno[] = [
+  { emoji: '🎡', nome: 'Giorno della Ruota', missione: 'Gira la ruota e completa un obbligo', giocoId: 'ruota', family: false },
+  { emoji: '❓', nome: 'Giorno Quiz', missione: 'Rispondi giusto a 3 domande Quiz', giocoId: 'quiz', family: true },
+  { emoji: '🧠', nome: 'Giorno Memory', missione: 'Trova 3 coppie a Memory', giocoId: 'memory', family: true },
+  { emoji: '⚡', nome: 'Giorno Lampo', missione: 'Vinci un round di Reazione veloce', giocoId: 'reazione', family: true },
+  { emoji: '🤫', nome: 'Giorno Verità', missione: 'Rispondi a una Verità o fai un Obbligo', giocoId: 'verita', family: false },
+  { emoji: '🎲', nome: 'Giorno Dadi', missione: 'Fai un doppio con i dadi', giocoId: 'dadi', family: true },
+  { emoji: '🏆', nome: 'Giorno Torneo', missione: 'Gioca una sfida di torneo', giocoId: 'torneo', family: true },
+  { emoji: '👑', nome: 'Giorno Corona', missione: 'Ruota della vergogna: titolo comico, solo se vuoi', giocoId: 'vergogna', family: false },
+  { emoji: '🧸', nome: 'Giorno Family', missione: 'Gioca una partita dolce in famiglia, zero alcol', giocoId: 'bambini', family: true },
+  { emoji: '✂️', nome: 'Giorno Sfida', missione: 'Vinci a Sasso Carta Forbice', giocoId: 'scf', family: true },
+  { emoji: '🔴', nome: 'Giorno Forza 4', missione: 'Vinci una partita a Forza 4', giocoId: 'forza4', family: true },
+  { emoji: '🕵️', nome: 'Giorno Segreto', missione: 'Completa un obbligo segreto senza farti scoprire', giocoId: 'obbligo-segreto', family: false },
+  { emoji: '💧', nome: 'Giorno Acqua', missione: 'Bevi 2 bicchieri grandi d’acqua e brinda', giocoId: 'quiz', family: true },
+  { emoji: '😂', nome: 'Giorno Risate', missione: 'Fai ridere il gruppo con una battuta', giocoId: 'verita', family: true },
+];
+function eventoDelGiorno(giornoKey: string, family: boolean): EventoGiorno {
+  const pool = family ? EVENTI_GIORNO.filter((e) => e.family) : EVENTI_GIORNO;
+  const indice = Math.floor(new Date(giornoKey + 'T12:00:00').getTime() / 86400000);
+  return pool[((indice % pool.length) + pool.length) % pool.length];
+}
+// Statistiche personali nel tempo, per giocatore e per giorno.
+type StatGiorno = {
+  roundVinti: number; roundGiocati: number; partite: number;
+  partiteVinte: number; punti: number; obblighi: number; sfide: number;
+};
+const STAT_GIORNO_VUOTA: StatGiorno = {
+  roundVinti: 0, roundGiocati: 0, partite: 0, partiteVinte: 0,
+  punti: 0, obblighi: 0, sfide: 0,
+};
+type StatistichePersonali = Record<string, Record<string, StatGiorno>>;
+function pulisciStatistiche(v: any): StatistichePersonali {
+  if (!v || typeof v !== 'object') return {};
+  const out: StatistichePersonali = {};
+  Object.entries(v).slice(0, 30).forEach(([playerId, giorni]: [string, any]) => {
+    if (!giorni || typeof giorni !== 'object') return;
+    out[playerId] = {};
+    Object.entries(giorni).slice(-90).forEach(([giorno, st]: [string, any]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(giorno) || !st || typeof st !== 'object') return;
+      const n = (x: any) => Math.max(0, Math.floor(x) || 0);
+      out[playerId][giorno] = {
+        roundVinti: n(st.roundVinti), roundGiocati: n(st.roundGiocati),
+        partite: n(st.partite), partiteVinte: n(st.partiteVinte),
+        punti: n(st.punti), obblighi: n(st.obblighi), sfide: n(st.sfide),
+      };
+    });
+  });
+  return out;
+}
 // --- Filtro chat insulti e parole cattive (italiano + inglese) ---
 // Livello 'normale': la parola cattiva viene coperta con le stelle
 // (****) e il messaggio parte pulito, ma conta un avviso.
@@ -2503,6 +2554,7 @@ export default function App() {
   const [cartaOpzioni, setCartaOpzioni] = useState<string[]>(['', '', '']);
   const [cartaRisposta, setCartaRisposta] = useState(0);
   const [dailyDone, setDailyDone] = useState<Record<string, DailyRecord>>({});
+  const [statistichePersonali, setStatistichePersonali] = useState<StatistichePersonali>({});
   const [festaNames, setFestaNames] = useState('');
   const [festaTurn, setFestaTurn] = useState(0);
   const [festaSecondi, setFestaSecondi] = useState(30);
@@ -2774,10 +2826,18 @@ export default function App() {
                   lastDay: r.lastDay,
                   streak: typeof r.streak === 'number' ? r.streak : 0,
                   total: typeof r.total === 'number' ? r.total : 0,
+                  bestStreak: typeof r.bestStreak === 'number' ? r.bestStreak : (typeof r.streak === 'number' ? r.streak : 0),
+                  history: Array.isArray(r.history) ? r.history
+                    .filter((h: any) => h && typeof h.giorno === 'string')
+                    .map((h: any) => ({ giorno: h.giorno, evento: String(h.evento || '').slice(0, 60) }))
+                    .slice(-30) : [],
                 };
               }
             });
             setDailyDone(pulitoDaily);
+          }
+          if (data.statistichePersonali) {
+            setStatistichePersonali(pulisciStatistiche(data.statistichePersonali));
           }
           if (data.account && typeof data.account === 'object') {
             const a = data.account;
@@ -2991,11 +3051,11 @@ export default function App() {
     const timerSalvataggio = setTimeout(() => {
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
+      JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics }),
     ).catch(() => {});
     }, 350);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, storageReady]);
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -3484,6 +3544,42 @@ export default function App() {
   const missioneOggi = MISSIONI_GIORNALIERE[
     Math.floor(new Date(oggiKey + 'T12:00:00').getTime() / 86400000) % MISSIONI_GIORNALIERE.length
   ];
+  const eventoOggi = eventoDelGiorno(oggiKey, kidsMode || filtroHome === 'family');
+  const eventoDomani = eventoDelGiorno(
+    chiaveGiorno(new Date(oggiKey + 'T12:00:00').getTime() + 86400000),
+    kidsMode || filtroHome === 'family');
+  // Registra statistiche personali di oggi (round, punti, record).
+  function registraStat(playerId: string, delta: Partial<StatGiorno>) {
+    if (!playerId) return;
+    const giorno = chiaveGiorno(Date.now());
+    setStatistichePersonali((prev) => {
+      const giorni = { ...(prev[playerId] || {}) };
+      const oggi = { ...STAT_GIORNO_VUOTA, ...(giorni[giorno] || {}) };
+      (Object.keys(delta) as (keyof StatGiorno)[]).forEach((k) => {
+        oggi[k] = Math.max(0, (oggi[k] || 0) + (delta[k] || 0));
+      });
+      giorni[giorno] = oggi;
+      const chiavi = Object.keys(giorni).sort().slice(-90);
+      const puliti: Record<string, StatGiorno> = {};
+      chiavi.forEach((k) => { puliti[k] = giorni[k]; });
+      return { ...prev, [playerId]: puliti };
+    });
+  }
+  function statDi(playerId: string) {
+    const giorni = statistichePersonali[playerId] || {};
+    const totale = { ...STAT_GIORNO_VUOTA };
+    let migliorGiorno = ''; let migliorRound = 0;
+    Object.entries(giorni).forEach(([giorno, st]) => {
+      (Object.keys(totale) as (keyof StatGiorno)[]).forEach((k) => { totale[k] += st[k] || 0; });
+      if ((st.roundVinti || 0) > migliorRound) { migliorRound = st.roundVinti; migliorGiorno = giorno; }
+    });
+    const ultimi7 = Array.from({ length: 7 }, (_, i) => {
+      const giorno = chiaveGiorno(Date.now() - (6 - i) * 86400000);
+      return { giorno, stat: giorni[giorno] || STAT_GIORNO_VUOTA };
+    });
+    return { totale, ultimi7, migliorGiorno, migliorRound,
+      giorniGiocati: Object.keys(giorni).length };
+  }
   function completaSfidaGiornaliera() {
     const chi = selected || players[0];
     if (!chi) return;
@@ -3496,13 +3592,17 @@ export default function App() {
     const streak = record?.lastDay === ieriKey ? (record.streak || 0) + 1 : 1;
     setDailyDone((prev) => ({
       ...prev,
-      [chi.id]: { lastDay: oggiKey, streak, total: (record?.total || 0) + 1 },
+      [chi.id]: { lastDay: oggiKey, streak, total: (record?.total || 0) + 1,
+        bestStreak: Math.max(record?.bestStreak || 0, streak),
+        history: [...(record?.history || []),
+          { giorno: oggiKey, evento: `${eventoOggi.emoji} ${eventoOggi.nome}` }].slice(-30) },
     }));
+    registraStat(chi.id, { sfide: 1, punti: PUNTI.sfidaGiornaliera });
     setPlayers((prev) => prev.map((pl) => (pl.id === chi.id
       ? { ...pl, stagionePuntiExtra: (pl.stagionePuntiExtra || 0) + PUNTI.sfidaGiornaliera } : pl)));
     aggiungiNotifica('🌅 Sfida giornaliera fatta!',
       `${chi.name}: +${PUNTI.sfidaGiornaliera} punti Lega, serie di ${streak} ${streak === 1 ? 'giorno' : 'giorni'}!`, 'info');
-    parla(`Sfida giornaliera fatta, ${chi.name}! Più ${PUNTI.sfidaGiornaliera} punti Lega! Serie di ${streak} giorni!`);
+    parla(`Sfida del giorno fatta, ${chi.name}! ${eventoOggi.nome}. Più ${PUNTI.sfidaGiornaliera} punti Lega! Serie di ${streak} giorni!`);
     festa();
   }
 
@@ -5960,6 +6060,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     players.forEach((pl) => {
       if ((p.punti[pl.id] || 0) > (p.punti[vincitore?.id || ''] || 0)) vincitore = pl;
     });
+    if (!p.premiata) {
+      players.forEach((pl) => registraStat(pl.id, {
+        partite: 1, partiteVinte: vincitore && pl.id === vincitore.id ? 1 : 0,
+      }));
+    }
     if (vincitore && !p.premiata) {
       setPlayers((prev) => prev.map((pl) => pl.id === vincitore.id
         ? { ...pl, wins: pl.wins + 1, stagioneVittorie: (pl.stagioneVittorie || 0) + 1 }
@@ -5987,6 +6092,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     const striscia = partita.strisce[chi.id] || 0;
     const guadagno = Math.round(PUNTI_BASE_ROUND * moltiplicatoreStriscia(striscia));
     const nuovaStriscia = striscia + 1;
+    registraStat(chi.id, { roundVinti: 1, roundGiocati: 1, punti: guadagno });
     suono('vittoria');
     parla(`${chi.name} vince il round! ${guadagno} punti, striscia ${nuovaStriscia}, prossimo moltiplicatore ${testoMoltiplicatore(nuovaStriscia)}.`);
     dopoAzione({
@@ -6006,6 +6112,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     const chi = giocatoreTurno();
     if (!chi) return;
     // Sconfitta: striscia azzerata, penalità con timer e riscatto.
+    registraStat(chi.id, { roundGiocati: 1 });
     setPartita({ ...partita, strisce: { ...partita.strisce, [chi.id]: 0 } });
     setPenalitaMostra(false);
     setPenalita({
@@ -6020,6 +6127,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     if (!partita) return;
     if (penalita) { risolviPenalita('passa'); return; }
     const chi = giocatoreTurno();
+    if (chi) registraStat(chi.id, { roundGiocati: 1 });
     if (chi) parla(`${chi.name} passa. Nessun blocco, si continua!`);
     dopoAzione(partita);
   }
@@ -6064,6 +6172,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     if (chi && esito !== 'passa') {
       const bonus = esito === 'fatto' ? PUNTI.obbligo : 3;
       p = { ...p, punti: { ...p.punti, [chi.id]: (p.punti[chi.id] || 0) + bonus } };
+      registraStat(chi.id, { punti: bonus, obblighi: esito === 'fatto' ? 1 : 0 });
       if (esito === 'fatto') {
         setPlayers((prev) => prev.map((pl) => pl.id === chi.id
           ? { ...pl, obblighiFatti: pl.obblighiFatti + 1, stagioneObblighi: (pl.stagioneObblighi || 0) + 1 }
@@ -6211,7 +6320,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
 
   function creaCodiceBackup() {
     const payload = { app: 'paga-pegno', versione: APP_VERSION, creato: Date.now(),
-      players, partita, filtroHome, customObblighi, mazziPersonalizzati, cartePersonalizzate, segnalazioni, analytics,
+      players, partita, filtroHome, customObblighi, mazziPersonalizzati, cartePersonalizzate, dailyDone, statistichePersonali, segnalazioni, analytics,
       premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId };
     setBackupCodice(codificaBackup(JSON.stringify(payload)));
     accodaAzione('backup-creato', APP_VERSION);
@@ -6237,6 +6346,8 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             setMazziPersonalizzati(mazziPuliti);
             setCartePersonalizzate(pulisciCarte(data.cartePersonalizzate, mazziPuliti));
           }
+          if (data.dailyDone && typeof data.dailyDone === 'object') setDailyDone(data.dailyDone);
+          if (data.statistichePersonali) setStatistichePersonali(pulisciStatistiche(data.statistichePersonali));
           if (data.analytics) setAnalytics({ ...ANALYTICS_VUOTI, ...data.analytics });
           setImportCodice('');
           Alert.alert('✅ Backup ripristinato', 'Profili, punti e partita sono tornati.');
@@ -8183,13 +8294,19 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
 
         {screen === 'sfida-giornaliera' && (
           <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🌅 Sfida giornaliera</Text>
+            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🌅 Sfida del Giorno</Text>
             <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-              Missione diversa ogni giorno. Fatta una volta al giorno:
-              +{PUNTI.sfidaGiornaliera} punti Lega extra e serie di giorni.
-              Mai punti per bere.
+              Evento rotante: cambia ogni giorno, uguale per tutti su questo telefono.
+              Fatta una volta al giorno: +{PUNTI.sfidaGiornaliera} punti Lega e serie di giorni.
+              Mai punti per bere. Passa sempre possibile.
             </Text>
-            <Text style={styles.obbligo}>{missioneOggi}</Text>
+            <Text style={styles.obbligo}>{eventoOggi.emoji} {eventoOggi.nome}\n{eventoOggi.missione}</Text>
+            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Missione extra: {missioneOggi}</Text>
+            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+              🔜 Domani: {eventoDomani.emoji} {eventoDomani.nome} · {eventoDomani.missione}
+            </Text>
+            <Bottone testo={`${eventoOggi.emoji} Gioca evento di oggi`} colori={['#FB8C00', '#E65100']} piccolo
+              onPress={() => apriPrePartita(eventoOggi.giocoId)} />
             <Text style={styles.chatLabel}>Chi la completa? {selected ? selected.name : '-'}</Text>
             <View style={styles.row}>
               {players.map((pl) => (
@@ -8205,8 +8322,15 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
             {!!selected && (
               <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
                 {selected.name}: serie 🌅 {dailyDone[selected.id]?.streak || 0} giorni ·
-                totale {dailyDone[selected.id]?.total || 0} sfide fatte
+                totale {dailyDone[selected.id]?.total || 0} sfide fatte ·
+                record serie {dailyDone[selected.id]?.bestStreak || dailyDone[selected.id]?.streak || 0} giorni
                 {dailyDone[selected.id]?.lastDay === oggiKey ? ' · oggi già fatta ✅' : ''}
+              </Text>
+            )}
+            {!!selected && (dailyDone[selected.id]?.history || []).length > 0 && (
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                Ultime sfide: {(dailyDone[selected.id]?.history || []).slice(-5).reverse()
+                  .map((h) => `${h.giorno.slice(5)} ${h.evento}`).join(' · ')}
               </Text>
             )}
             <Bottone testo={`✅ Sfida fatta! (+${PUNTI.sfidaGiornaliera} punti Lega)`}
@@ -10014,6 +10138,46 @@ Tocca una voce per provarla subito.
                   <Bottone testo="🏪 Negozio: dorsi e tabelloni" colori={['#8E24AA','#4A148C']} piccolo onPress={()=>setScreen('negozio')} />
                   <Bottone testo="🎨 Personalizza dadi e sfondi" colori={['#6A1B9A','#311B92']} piccolo onPress={()=>setScreen('personalizza')} />
                 </View>
+                {(() => {
+                  const st = statDi(selected.id);
+                  const maxRound = Math.max(1, ...st.ultimi7.map((g) => g.stat.roundVinti));
+                  const percentuale = st.totale.roundGiocati
+                    ? Math.round(st.totale.roundVinti / st.totale.roundGiocati * 100) : 0;
+                  return (
+                <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                  <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📈 Statistiche personali</Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                    🏆 Round vinti {st.totale.roundVinti}/{st.totale.roundGiocati} ({percentuale}%) ·
+                    🎮 Partite {st.totale.partiteVinte}/{st.totale.partite} vinte
+                  </Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
+                    ⭐ Punti nel tempo {st.totale.punti} · 🎡 Obblighi {st.totale.obblighi} ·
+                    🌅 Sfide del giorno {st.totale.sfide} · 📅 Giorni giocati {st.giorniGiocati}
+                  </Text>
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                    Record: {st.migliorRound} round vinti in un giorno{st.migliorGiorno ? ` (${st.migliorGiorno})` : ''} ·
+                    serie sfide record {dailyDone[selected.id]?.bestStreak || dailyDone[selected.id]?.streak || 0} giorni.
+                    Mai punti per bere.
+                  </Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>Ultimi 7 giorni · round vinti</Text>
+                  {st.ultimi7.map((g) => (
+                    <View key={g.giorno}>
+                      <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
+                        {g.giorno.slice(5)} · 🏆 {g.stat.roundVinti} · 🎮 {g.stat.partite} · ⭐ {g.stat.punti}
+                      </Text>
+                      <View style={[styles.progressTrack, { alignSelf: 'stretch' }]}>
+                        <View style={[styles.progressFill, {
+                          width: `${Math.round(g.stat.roundVinti / maxRound * 100)}%`,
+                          backgroundColor: '#43A047',
+                        }]} />
+                      </View>
+                    </View>
+                  ))}
+                  <Bottone testo="🌅 Sfida del Giorno" colori={['#FB8C00', '#E65100']} piccolo
+                    onPress={() => setScreen('sfida-giornaliera')} />
+                </View>
+                  );
+                })()}
                 <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                   <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📸 Foto, nome e bio</Text>
                   <View style={styles.row}>
