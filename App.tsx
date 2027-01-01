@@ -1876,7 +1876,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.8';
+const APP_VERSION = '0.4.9';
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -2460,85 +2460,216 @@ const DadoVettoriale = React.memo(function DadoVettoriale({ valore = 6, stile, s
   );
 });
 
-// Dado vivo: cubo con occhi veri che guardano in giro, palpebre che
-// sbattono, guance e bocca che cambia con l'umore (ride, festa,
-// grintoso, dorme). Guarda chi tocca e reagisce come un personaggio.
+// Dado Maranza: personaggio comico street-dance con cappellino al
+// contrario, catenina, due braccia con mani e due gambe con sneakers.
+// Fa la wave (onda) con tutto il corpo: balla, cammina sul posto,
+// saluta, indica, applaude in festa e punta il dito nelle penalità.
+// Sempre simpatico, mai offensivo. Movimento ridotto = fermo.
 const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urgente = false }: {
   size?: number; faccia?: string; urgente?: boolean;
 }) {
   const sguardo = useRef(new Animated.Value(0)).current;
+  const ritmo = useRef(new Animated.Value(0)).current;
   const [palpebre, setPalpebre] = useState(false);
   const movimentoRidotto = useMovimentoRidotto();
   const [appAttiva, setAppAttiva] = useState(AppState.currentState === 'active');
+  const grintoso = urgente || faccia === '😤';
+  const festa = ['🏆', '🎉', '🎁', '🤣', '😂'].includes(faccia);
+  const dorme = faccia === '😴' || faccia === '🤐';
   useEffect(() => {
     const sub = AppState.addEventListener('change', (stato) => setAppAttiva(stato === 'active'));
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (movimentoRidotto || !appAttiva) { sguardo.setValue(0); setPalpebre(false); return; }
-    const loop = Animated.loop(Animated.sequence([
+    if (movimentoRidotto || !appAttiva) {
+      sguardo.setValue(0); ritmo.setValue(0); setPalpebre(false); return;
+    }
+    const loopSguardo = Animated.loop(Animated.sequence([
       Animated.timing(sguardo, { toValue: 1, duration: 1400, useNativeDriver: true }),
       Animated.timing(sguardo, { toValue: -1, duration: 1400, useNativeDriver: true }),
       Animated.timing(sguardo, { toValue: 0, duration: 900, useNativeDriver: true }),
     ]));
-    loop.start();
+    // Un ciclo completo di wave: onda da sinistra a destra e ritorno.
+    const durata = festa ? 950 : grintoso ? 760 : dorme ? 2600 : 1700;
+    const loopBallo = Animated.loop(Animated.timing(ritmo, {
+      toValue: 1, duration: durata, useNativeDriver: true,
+    }));
+    loopSguardo.start(); loopBallo.start();
     let riapri: ReturnType<typeof setTimeout> | undefined;
     const battito = setInterval(() => {
       setPalpebre(true);
       riapri = setTimeout(() => setPalpebre(false), 140);
     }, 2800);
-    return () => { loop.stop(); clearInterval(battito); if (riapri) clearTimeout(riapri); };
-  }, [sguardo, movimentoRidotto, appAttiva]);
-  const grintoso = urgente || faccia === '😤';
-  const festa = ['🏆', '🎉', '🎁', '🤣', '😂'].includes(faccia);
-  const dorme = faccia === '😴' || faccia === '🤐';
-  const bocca = grintoso ? '︵' : festa ? '◡' : dorme ? '—' : '◡';
+    return () => {
+      loopSguardo.stop(); loopBallo.stop(); clearInterval(battito);
+      if (riapri) clearTimeout(riapri);
+    };
+  }, [sguardo, ritmo, movimentoRidotto, appAttiva, festa, grintoso, dorme]);
+  const bocca = grintoso ? '︵' : '◡';
+  const cubo = size * 0.74;
   const occhio = (sinistro: boolean) => (
     <View style={{
-      width: size * 0.24, height: size * 0.24, borderRadius: size * 0.12,
-      backgroundColor: '#FFFFFF', borderWidth: Math.max(2, size * 0.03),
+      width: cubo * 0.24, height: cubo * 0.24, borderRadius: cubo * 0.12,
+      backgroundColor: '#FFFFFF', borderWidth: Math.max(2, cubo * 0.03),
       borderColor: '#263238', alignItems: 'center', justifyContent: 'center',
       overflow: 'hidden',
     }}>
       {palpebre || dorme ? (
-        <View style={{ width: size * 0.16, height: Math.max(3, size * 0.035), backgroundColor: '#263238', borderRadius: 99 }} />
+        <View style={{ width: cubo * 0.16, height: Math.max(3, cubo * 0.035), backgroundColor: '#263238', borderRadius: 99 }} />
       ) : (
         <Animated.View style={{
-          width: size * 0.11, height: size * 0.11, borderRadius: size * 0.055,
+          width: cubo * 0.11, height: cubo * 0.11, borderRadius: cubo * 0.055,
           backgroundColor: '#263238',
-          transform: [{ translateX: sguardo.interpolate({ inputRange: [-1, 1], outputRange: [-size * 0.045, size * 0.045] }) }],
+          transform: [{ translateX: sguardo.interpolate({ inputRange: [-1, 1], outputRange: [-cubo * 0.045, cubo * 0.045] }) }],
         }} />
       )}
       {grintoso && (
         <View style={{
-          position: 'absolute', top: size * 0.015, width: size * 0.2,
-          height: Math.max(3, size * 0.04), backgroundColor: '#263238', borderRadius: 99,
+          position: 'absolute', top: cubo * 0.015, width: cubo * 0.2,
+          height: Math.max(3, cubo * 0.04), backgroundColor: '#263238', borderRadius: 99,
           transform: [{ rotate: sinistro ? '24deg' : '-24deg' }],
         }} />
       )}
     </View>
   );
+  // Wave: le braccia si alzano una dopo l'altra come un'onda.
+  // Festa = applauso + salti. Penalità = dito puntato + piede che batte.
+  const rotBraccioSx = ritmo.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: festa ? ['-35deg', '-8deg', '-35deg', '-8deg', '-35deg']
+      : grintoso ? ['38deg', '30deg', '38deg', '30deg', '38deg']
+      : dorme ? ['28deg', '24deg', '28deg', '24deg', '28deg']
+      : ['-72deg', '-18deg', '34deg', '-18deg', '-72deg'],
+  });
+  const rotBraccioDx = ritmo.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: festa ? ['8deg', '35deg', '8deg', '35deg', '8deg']
+      : grintoso ? ['-78deg', '-64deg', '-78deg', '-64deg', '-78deg']
+      : dorme ? ['-24deg', '-28deg', '-24deg', '-28deg', '-24deg']
+      : ['18deg', '-72deg', '-18deg', '34deg', '18deg'],
+  });
+  const ondaCorpo = ritmo.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: festa ? ['-3deg', '3deg', '-3deg', '3deg', '-3deg']
+      : grintoso ? ['-2deg', '2deg', '-2deg', '2deg', '-2deg']
+      : dorme ? ['-1deg', '1deg', '-1deg', '1deg', '-1deg']
+      : ['-6deg', '0deg', '6deg', '0deg', '-6deg'],
+  });
+  const salto = ritmo.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: festa ? [0, -size * 0.055, 0, -size * 0.055, 0]
+      : dorme ? [0, -size * 0.006, 0, -size * 0.006, 0]
+      : [0, -size * 0.028, 0, -size * 0.028, 0],
+  });
+  const passoSx = ritmo.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: dorme ? [0, 0, 0, 0, 0]
+      : [0, -size * 0.045, 0, 0, 0],
+  });
+  const passoDx = ritmo.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: dorme ? [0, 0, 0, 0, 0]
+      : grintoso ? [0, 0, -size * 0.05, 0, 0]
+      : [0, 0, 0, -size * 0.045, 0],
+  });
+  const braccio = (sinistro: boolean) => (
+    <Animated.View style={{
+      position: 'absolute', top: size * 0.34, zIndex: 3,
+      [sinistro ? 'left' : 'right']: -size * 0.015,
+      width: size * 0.3, height: size * 0.15,
+      transform: [{ rotate: sinistro ? rotBraccioSx : rotBraccioDx }],
+    } as any}>
+      <Svg width={size * 0.3} height={size * 0.15} viewBox="0 0 120 60"
+        accessible={false} importantForAccessibility="no-hide-descendants">
+        <Rect x={sinistro ? 34 : 8} y={22} width={58} height={17} rx={8.5}
+          fill={sinistro ? '#7C3AED' : '#F97316'} stroke="#263238" strokeWidth={3} />
+        <Rect x={sinistro ? 76 : 28} y={20} width={14} height={21} rx={6}
+          fill="#FACC15" stroke="#263238" strokeWidth={3} />
+        <Circle cx={sinistro ? 22 : 98} cy={30} r={17} fill="#FFFFFF"
+          stroke="#263238" strokeWidth={3.5} />
+        {[0, 1, 2].map((i) => (
+          <Circle key={i} cx={(sinistro ? 10 : 110) + (sinistro ? i * 9 : -i * 9)}
+            cy={16 + (i === 1 ? -4 : 0)} r={6.5} fill="#FFFFFF"
+            stroke="#263238" strokeWidth={3} />
+        ))}
+      </Svg>
+    </Animated.View>
+  );
+  const gamba = (sinistra: boolean) => (
+    <Animated.View style={{
+      position: 'absolute', bottom: 0, zIndex: 2,
+      left: sinistra ? size * 0.24 : size * 0.55,
+      width: size * 0.22, height: size * 0.24,
+      transform: [{ translateY: sinistra ? passoSx : passoDx }],
+    }}>
+      <Svg width={size * 0.22} height={size * 0.24} viewBox="0 0 88 96"
+        accessible={false} importantForAccessibility="no-hide-descendants">
+        <Rect x={30} y={0} width={24} height={52} rx={10}
+          fill={sinistra ? '#2563EB' : '#7C3AED'} stroke="#263238" strokeWidth={3.5} />
+        <Rect x={30} y={42} width={24} height={12} fill="#FACC15" />
+        <Path d={sinistra
+          ? 'M18 58 Q14 84 38 86 L74 86 Q86 86 84 74 Q82 62 62 58 L42 52 Q24 50 18 58 Z'
+          : 'M70 58 Q74 84 50 86 L14 86 Q2 86 4 74 Q6 62 26 58 L46 52 Q64 50 70 58 Z'}
+          fill={sinistra ? '#F97316' : '#06B6D4'} stroke="#263238" strokeWidth={3.5} />
+        <Rect x={8} y={80} width={72} height={10} rx={5} fill="#FFFFFF"
+          stroke="#263238" strokeWidth={3} />
+        <Path d="M34 62 L54 62 M36 70 L56 70" stroke="#FFFFFF" strokeWidth={5}
+          strokeLinecap="round" />
+      </Svg>
+    </Animated.View>
+  );
   return (
     <View accessible={false} importantForAccessibility="no-hide-descendants" style={{
-      width: size, height: size, alignItems: 'center', justifyContent: 'center',
+      width: size, height: size,
     }}>
-      <View style={{ position: 'absolute', left: 0, top: 0 }}>
-        <DadoVettoriale mascotte animato size={size} livello={3}
-          stile={grintoso ? STILI_DADI[1] : STILI_DADI[0]} />
-      </View>
-      <View style={{ flexDirection: 'row', gap: size * 0.12, marginTop: -size * 0.08 }}>
-        {occhio(true)}{occhio(false)}
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.08 }}>
-        <Text style={{ fontSize: size * 0.16 }}>🌸</Text>
-        <Text style={{
-          fontSize: festa ? size * 0.42 : size * 0.34, lineHeight: size * 0.42,
-          fontWeight: '900', color: '#263238',
-          transform: [{ rotate: grintoso ? '180deg' : '0deg' }],
-        }}>{bocca}</Text>
-        <Text style={{ fontSize: size * 0.16 }}>🌸</Text>
-      </View>
-      <Text style={{ position: 'absolute', bottom: size * 0.03, fontSize: size * 0.17 }}>{faccia}</Text>
+      {gamba(true)}{gamba(false)}
+      <Animated.View style={{
+        position: 'absolute', left: size * 0.13, top: size * 0.015, zIndex: 2,
+        width: cubo, height: cubo, alignItems: 'center', justifyContent: 'center',
+        transform: [{ rotate: ondaCorpo }, { translateY: salto }],
+      }}>
+        <View style={{ position: 'absolute', left: 0, top: 0 }}>
+          <DadoVettoriale mascotte animato={!dorme} size={cubo} livello={3}
+            stile={grintoso ? STILI_DADI[1] : STILI_DADI[0]} />
+        </View>
+        {/* Cappellino al contrario + catenina: stile street comico. */}
+        <Svg width={cubo} height={cubo * 0.34} viewBox="0 0 300 102"
+          style={{ position: 'absolute', top: -cubo * 0.045, left: 0, zIndex: 4 }}
+          accessible={false} importantForAccessibility="no-hide-descendants">
+          <Path d="M62 72 Q72 18 150 14 Q228 18 238 72 Z" fill="#7C3AED"
+            stroke="#263238" strokeWidth={5} />
+          <Path d="M62 72 Q150 48 238 72 L238 84 Q150 62 62 84 Z" fill="#F97316"
+            stroke="#263238" strokeWidth={4} />
+          <Ellipse cx={52} cy={78} rx={48} ry={13} fill="#06B6D4"
+            stroke="#263238" strokeWidth={4} transform="rotate(-8 52 78)" />
+          <Circle cx={150} cy={14} r={11} fill="#FACC15" stroke="#263238" strokeWidth={4} />
+          <Path d="M105 28 Q150 8 195 28" fill="none" stroke="#FFFFFF"
+            strokeWidth={7} strokeLinecap="round" opacity={0.75} />
+        </Svg>
+        <View style={{ flexDirection: 'row', gap: cubo * 0.12, marginTop: cubo * 0.1, zIndex: 3 }}>
+          {occhio(true)}{occhio(false)}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: cubo * 0.08, zIndex: 3 }}>
+          <Text style={{ fontSize: cubo * 0.15 }}>🌸</Text>
+          <Text style={{
+            fontSize: festa ? cubo * 0.4 : cubo * 0.33, lineHeight: cubo * 0.4,
+            fontWeight: '900', color: '#263238',
+            transform: [{ rotate: grintoso ? '180deg' : '0deg' }],
+          }}>{bocca}</Text>
+          <Text style={{ fontSize: cubo * 0.15 }}>🌸</Text>
+        </View>
+        <Svg width={cubo * 0.52} height={cubo * 0.2} viewBox="0 0 160 62"
+          style={{ position: 'absolute', bottom: cubo * 0.015, zIndex: 3 }}
+          accessible={false} importantForAccessibility="no-hide-descendants">
+          <Path d="M14 6 Q80 62 146 6" fill="none" stroke="#FACC15"
+            strokeWidth={9} strokeLinecap="round" />
+          <Path d="M14 6 Q80 62 146 6" fill="none" stroke="#B45309"
+            strokeWidth={3} strokeDasharray="7 8" strokeLinecap="round" />
+          <Circle cx={80} cy={47} r={13} fill="#FACC15" stroke="#B45309" strokeWidth={4} />
+        </Svg>
+        <Text style={{ position: 'absolute', bottom: cubo * 0.13, fontSize: cubo * 0.16, zIndex: 4 }}>{faccia}</Text>
+      </Animated.View>
+      {braccio(true)}{braccio(false)}
     </View>
   );
 });
