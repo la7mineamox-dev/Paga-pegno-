@@ -5,6 +5,7 @@ import {
   Easing,
   Image,
   Pressable,
+  SafeAreaView,
   ScrollView,
   Share,
   StyleSheet,
@@ -139,7 +140,9 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.3 — copia-incolla codice creatore/IA ripulito dagli spazi.
+// Versione 0.3.4 — bottoni e schede staccati dai bordi del telefono:
+// margine laterale unico 20, pannelli chat/tutorial rientrati,
+// griglie giochi ridotte per telefoni stretti, safe-area sopra/sotto.
 // Home essenziale: Gioca, Giochi, Personalizza, Classifiche,
 // Impostazioni (ingranaggio in alto a destra). Tutto il resto sta
 // in 4 sezioni chiare: Serata, Sfide, Social, Premi. Ogni schermata
@@ -1352,7 +1355,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.3';
+const APP_VERSION = '0.3.4';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -5219,7 +5222,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
 
 
   return (
-    <View
+    <SafeAreaView
       style={[styles.root, { backgroundColor: notteAttiva ? '#12122B' : sfondoApp.root }]}
       onTouchStart={registraAttivita}
     >
@@ -9268,13 +9271,14 @@ Chat su questo telefono, durante la partita.
           )}
         </View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFF3E0' },
-  content: { padding: 16, paddingBottom: 110 },
+  // Margine unico: niente bottoni/schede attaccati ai bordi.
+  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 124 },
   confettiLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   gearBtnActive: { backgroundColor: '#000000', borderColor: '#FFFFFF' },
   gearText: { fontSize: 30 },
@@ -9291,7 +9295,7 @@ const styles = StyleSheet.create({
   },
   impostazioneRiga: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 14, paddingHorizontal: 14, minHeight: 72,
+    paddingVertical: 14, paddingHorizontal: 16, minHeight: 72,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1, borderTopColor: '#E0E0E0',
   },
@@ -9310,7 +9314,7 @@ const styles = StyleSheet.create({
   impostazioneFreccia: { fontSize: 34, lineHeight: 36, fontWeight: '300', color: '#9E9E9E' },
   impostazioneOpzione: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 13, paddingHorizontal: 14, paddingLeft: 72, minHeight: 60,
+    paddingVertical: 13, paddingHorizontal: 16, paddingLeft: 74, minHeight: 60,
     backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E0E0E0',
   },
   impostazioneOpzioneSelezionata: { backgroundColor: '#000000' },
@@ -9323,7 +9327,7 @@ const styles = StyleSheet.create({
   impostazioneCheckTextOn: { color: '#000000' },
   impostazioniNota: {
     fontSize: 14, color: '#424242', lineHeight: 20,
-    paddingVertical: 12, paddingHorizontal: 14,
+    paddingVertical: 12, paddingHorizontal: 16,
     backgroundColor: '#F5F5F5', borderTopWidth: 1, borderTopColor: '#E0E0E0',
   },
   siNoTrack: {
@@ -9341,12 +9345,12 @@ const styles = StyleSheet.create({
   siNoKnobOn: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
   siNoKnobOff: { backgroundColor: '#000000', borderColor: '#000000' },
   impostazioniBottoneNero: {
-    backgroundColor: '#000000', borderRadius: 18, paddingVertical: 18,
-    alignItems: 'center', marginBottom: 14,
+    backgroundColor: '#000000', borderRadius: 18, paddingVertical: 18, paddingHorizontal: 16,
+    alignItems: 'center', marginBottom: 14, minHeight: 60, justifyContent: 'center',
   },
   impostazioniBottoneNeroText: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' },
   iaCreatoreBox: {
-    paddingHorizontal: 14, paddingVertical: 10,
+    paddingHorizontal: 16, paddingVertical: 12,
     backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E0E0E0',
   },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10, alignItems: 'center' },
@@ -9361,7 +9365,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   gridItem: { width: '48%' },
   card: {
-    backgroundColor: '#FFFFFF', borderRadius: 22, padding: 16, marginBottom: 14,
+    backgroundColor: '#FFFFFF', borderRadius: 22, padding: 18, marginBottom: 14,
     borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, elevation: 4,
   },
@@ -9396,7 +9400,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   remove: { color: '#C62828', fontSize: 15, fontWeight: '700' },
   btn: {
-    borderRadius: 18, paddingVertical: 17, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minHeight: 60,
+    borderRadius: 18, paddingVertical: 17, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 60,
     marginVertical: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, elevation: 4,
   },
   btnPiccolo: { paddingVertical: 12, minHeight: 56 },
@@ -9407,15 +9411,15 @@ const styles = StyleSheet.create({
     fontWeight: '800', color: '#4A148C', marginVertical: 10, textAlign: 'center',
     borderWidth: 2, borderColor: '#CE93D8',
   },
-  trisGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 306, alignSelf: 'center', marginVertical: 12 },
+  trisGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 288, alignSelf: 'center', marginVertical: 12 },
   trisCell: {
-    width: 98, height: 98, margin: 2, backgroundColor: '#E3F2FD', borderRadius: 16,
+    width: 92, height: 92, margin: 2, backgroundColor: '#E3F2FD', borderRadius: 16,
     alignItems: 'center', justifyContent: 'center', borderBottomWidth: 5, borderBottomColor: '#90CAF9',
   },
   trisText: { fontSize: 46 },
   forzaBoard: { backgroundColor: '#1565C0', borderRadius: 18, padding: 8, alignSelf: 'center', marginVertical: 12, borderBottomWidth: 7, borderBottomColor: '#0D47A1' },
   forzaRow: { flexDirection: 'row' },
-  forzaCell: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center' },
+  forzaCell: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   forzaText: { fontSize: 31 },
   diceRow: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center',
@@ -9459,9 +9463,9 @@ const styles = StyleSheet.create({
   },
   wheelDot: { position: 'absolute', width: 34, height: 34, borderRadius: 17, marginLeft: -17, marginTop: -17, borderWidth: 2, borderColor: '#FFFFFF' },
   wheelCenter: { fontSize: 72 },
-  memoryGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 328, alignSelf: 'center', marginVertical: 12 },
+  memoryGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 304, alignSelf: 'center', marginVertical: 12 },
   memoryCell: {
-    width: 78, height: 78, margin: 2, backgroundColor: '#E0F7FA', borderRadius: 16,
+    width: 72, height: 72, margin: 2, backgroundColor: '#E0F7FA', borderRadius: 16,
     alignItems: 'center', justifyContent: 'center', borderBottomWidth: 5, borderBottomColor: '#4DD0E1',
   },
   memoryDone: { backgroundColor: '#C8E6C9', borderBottomColor: '#81C784' },
@@ -9554,16 +9558,16 @@ const styles = StyleSheet.create({
   giftName: { fontSize: 13, fontWeight: '900', color: '#E65100' },
   chatBubbleGift: { fontSize: 30, fontWeight: '900', color: '#6A1B9A' },
   chatFab: {
-    position: 'absolute', right: 16, bottom: 20, zIndex: 50,
+    position: 'absolute', right: 20, bottom: 28, zIndex: 50, minHeight: 60, justifyContent: 'center',
     backgroundColor: '#8E24AA', borderRadius: 999, paddingVertical: 16, paddingHorizontal: 22,
     borderBottomWidth: 7, borderBottomColor: '#4A148C',
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, elevation: 10,
   },
   chatFabText: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' },
   chatPanel: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', zIndex: 60,
-    backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    padding: 16, paddingBottom: 26, borderTopWidth: 5, borderTopColor: '#8E24AA',
+    position: 'absolute', left: 16, right: 16, bottom: 16, maxHeight: '86%', zIndex: 60,
+    backgroundColor: '#FFFFFF', borderRadius: 28,
+    paddingHorizontal: 18, paddingTop: 18, paddingBottom: 28, borderTopWidth: 5, borderTopColor: '#8E24AA',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, elevation: 14,
   },
   chatClose: {
@@ -9648,9 +9652,9 @@ const styles = StyleSheet.create({
   chatPanelNotte: { backgroundColor: '#23233F', borderTopColor: '#7C4DFF' },
   // Tutorial breve
   tutorialPanel: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '92%', zIndex: 70,
-    backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    padding: 18, paddingBottom: 28, borderTopWidth: 6, borderTopColor: '#FF9800',
+    position: 'absolute', left: 16, right: 16, bottom: 16, maxHeight: '88%', zIndex: 70,
+    backgroundColor: '#FFFFFF', borderRadius: 28,
+    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 30, borderTopWidth: 6, borderTopColor: '#FF9800',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, elevation: 16,
   },
   tutorialEmoji: { fontSize: 84, textAlign: 'center', marginVertical: 8 },
@@ -9661,7 +9665,7 @@ const styles = StyleSheet.create({
   // --- Home stile gioco mobile (disposizione foto, grafica nostra) ---
   gameTopBar: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12,
-    backgroundColor: '#0D47A1', borderRadius: 22, padding: 8,
+    backgroundColor: '#0D47A1', borderRadius: 22, paddingHorizontal: 12, paddingVertical: 10,
     borderBottomWidth: 6, borderBottomColor: '#082F6B',
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
   },
@@ -9695,7 +9699,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: '#000000',
   },
   gameScene: {
-    backgroundColor: '#1565C0', borderRadius: 30, padding: 12, marginBottom: 12,
+    backgroundColor: '#1565C0', borderRadius: 30, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 12,
     borderWidth: 4, borderColor: '#42A5F5', borderBottomWidth: 12, borderBottomColor: '#0D47A1',
     overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, elevation: 9,
   },
@@ -9719,7 +9723,7 @@ const styles = StyleSheet.create({
   },
   gameBigBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    borderRadius: 24, paddingVertical: 20, paddingHorizontal: 16, minHeight: 92,
+    borderRadius: 24, paddingVertical: 20, paddingHorizontal: 20, minHeight: 92,
     borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, elevation: 7,
   },
@@ -9762,7 +9766,7 @@ const styles = StyleSheet.create({
   // --- Navigazione pulita 0.3.1: header, righe menu, home essenziale ---
   navHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14,
-    backgroundColor: '#6A1B9A', borderRadius: 22, padding: 10,
+    backgroundColor: '#6A1B9A', borderRadius: 22, paddingHorizontal: 12, paddingVertical: 10,
     borderBottomWidth: 6, borderBottomColor: '#4A148C',
     shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, elevation: 6,
   },
@@ -9775,7 +9779,7 @@ const styles = StyleSheet.create({
   navTitle: { flex: 1, color: '#FFFFFF', fontSize: 24, fontWeight: '900', textAlign: 'center' },
   menuRiga: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 78,
-    backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, marginBottom: 10,
+    backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 18, paddingVertical: 16, marginBottom: 10,
     borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
     shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3,
   },
@@ -9793,7 +9797,7 @@ const styles = StyleSheet.create({
   homeGioca: { marginBottom: 14 },
   homeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   homeTile: {
-    width: '48%', minHeight: 118, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16,
+    width: '48%', minHeight: 118, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 16,
     marginBottom: 12, alignItems: 'center',
     borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
     shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3,
@@ -9835,7 +9839,7 @@ const styles = StyleSheet.create({
   personalizzaInUsoText: { fontSize: 16, fontWeight: '900', color: '#4E342E', textAlign: 'center' },
   carteGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
   cartaCollezione: {
-    width: '48%', backgroundColor: '#2E7D32', borderRadius: 20, padding: 10,
+    width: '47%', backgroundColor: '#2E7D32', borderRadius: 20, padding: 12,
     marginBottom: 12, borderWidth: 4, borderBottomWidth: 8, position: 'relative',
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
   },
