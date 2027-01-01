@@ -23,6 +23,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import * as LocalAuthentication from 'expo-local-authentication';
+import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
 
 // ============================================================
 // Paga Pegno! — app vera, un telefono a turno.
@@ -44,6 +47,89 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // 2,99 €/mese senza pubblicità, disdetta quando vuoi da Google Play
 // (schermata pronta, pagamento vero solo con Google Play; ora la
 // prova è locale, salvata sul telefono con la data di inizio).
+// Backup cifrato con password: ChaCha20 + chiave da SHA-256 iterato
+// (expo-crypto) + controllo integrità SHA-256. Senza password il
+// codice resta solo codificato, NON cifrato: l'app lo dice chiaro.
+function byteDaTesto(t: string): number[] {
+  const b = unescape(encodeURIComponent(t)); const out: number[] = [];
+  for (let i = 0; i < b.length; i++) out.push(b.charCodeAt(i));
+  return out;
+}
+function testoDaByte(byte: number[]): string {
+  return decodeURIComponent(escape(byte.map((x) => String.fromCharCode(x)).join('')));
+}
+function byteDaHex(hex: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 1 < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
+  return out;
+}
+function base64DaByte(byte: number[]): string {
+  return codificaBackup(testoDaByte(byte));
+}
+function byteDaBase64(codice: string): number[] {
+  return byteDaTesto(decodificaBackup(codice));
+}
+function chacha20(byte: number[], chiave: number[], nonce: number[]): number[] {
+  const costanti = byteDaTesto('expand 32-byte k');
+  const parola = (b: number[], o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+  const ruota = (v: number, n: number) => ((v << n) | (v >>> (32 - n))) >>> 0;
+  const out: number[] = [];
+  for (let blocco = 0; blocco * 64 < byte.length; blocco++) {
+    const stato: number[] = [];
+    for (let i = 0; i < 4; i++) stato.push(parola(costanti, i * 4));
+    for (let i = 0; i < 8; i++) stato.push(parola(chiave, i * 4));
+    stato.push(blocco >>> 0);
+    for (let i = 0; i < 3; i++) stato.push(parola(nonce, i * 4));
+    const lavoro = [...stato];
+    const quarto = (a: number, b: number, c: number, d: number) => {
+      lavoro[a] = (lavoro[a] + lavoro[b]) >>> 0; lavoro[d] = ruota(lavoro[d] ^ lavoro[a], 16);
+      lavoro[c] = (lavoro[c] + lavoro[d]) >>> 0; lavoro[b] = ruota(lavoro[b] ^ lavoro[c], 12);
+      lavoro[a] = (lavoro[a] + lavoro[b]) >>> 0; lavoro[d] = ruota(lavoro[d] ^ lavoro[a], 8);
+      lavoro[c] = (lavoro[c] + lavoro[d]) >>> 0; lavoro[b] = ruota(lavoro[b] ^ lavoro[c], 7);
+    };
+    for (let giro = 0; giro < 10; giro++) {
+      quarto(0, 4, 8, 12); quarto(1, 5, 9, 13); quarto(2, 6, 10, 14); quarto(3, 7, 11, 15);
+      quarto(0, 5, 10, 15); quarto(1, 6, 11, 12); quarto(2, 7, 8, 13); quarto(3, 4, 9, 14);
+    }
+    for (let i = 0; i < 16; i++) {
+      const v = (lavoro[i] + stato[i]) >>> 0;
+      for (let k = 0; k < 4; k++) {
+        const pos = blocco * 64 + i * 4 + k;
+        if (pos < byte.length) out[pos] = byte[pos] ^ ((v >>> (k * 8)) & 255);
+      }
+    }
+  }
+  return out;
+}
+async function chiaveBackup(password: string, sale: number[]): Promise<number[]> {
+  let hex = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,
+    password + ':' + base64DaByte(sale));
+  for (let i = 0; i < 2000; i++) {
+    hex = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, hex + ':' + password);
+  }
+  return byteDaHex(hex);
+}
+async function cifraBackup(testo: string, password: string): Promise<string> {
+  const sale = Array.from(await Crypto.getRandomBytesAsync(16));
+  const nonce = Array.from(await Crypto.getRandomBytesAsync(12));
+  const chiave = await chiaveBackup(password, sale);
+  const cifrato = chacha20(byteDaTesto(testo), chiave, nonce);
+  const mac = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,
+    base64DaByte(chiave) + ':' + base64DaByte(nonce) + ':' + base64DaByte(cifrato));
+  return ['PPENC1', base64DaByte(sale), base64DaByte(nonce), mac.slice(0, 32), base64DaByte(cifrato)].join('.');
+}
+async function decifraBackup(codice: string, password: string): Promise<string> {
+  const parti = codice.trim().split('.');
+  if (parti.length !== 5 || parti[0] !== 'PPENC1') throw new Error('formato');
+  const sale = byteDaBase64(parti[1]); const nonce = byteDaBase64(parti[2]);
+  const cifrato = byteDaBase64(parti[4]);
+  const chiave = await chiaveBackup(password, sale);
+  const mac = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,
+    base64DaByte(chiave) + ':' + base64DaByte(nonce) + ':' + base64DaByte(cifrato));
+  if (mac.slice(0, 32) !== parti[3]) throw new Error('password');
+  return testoDaByte(chacha20(cifrato, chiave, nonce));
+}
+
 // Chat di partita a un telefono: i giocatori chattano e mandano
 // emoji grandi che volano sullo schermo durante i giochi; tra
 // telefoni diversi la chat si sincronizza con online/account.
@@ -142,6 +228,10 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.7 — modernizzazione: alto contrasto, lettore
+// schermo, blocco biometrico se disponibile, dati sensibili in
+// SecureStore e backup cifrato con password (ChaCha20+SHA-256).
+// Auth vera resta anteprima finché non c'è server/account.
 // Versione 0.4.6 — solo dinamiche di gruppo: rimossi i giochi
 // non di gruppo da catalogo/Home/modalità/missioni/negozio;
 // modalità alcol a pagamento in anteprima (18+, creatore prova).
@@ -1780,7 +1870,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.6';
+const APP_VERSION = '0.4.7';
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -2610,6 +2700,12 @@ export default function App() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [nightMode, setNightMode] = useState<'auto' | 'giorno' | 'notte'>('auto');
+  const [altoContrasto, setAltoContrasto] = useState(false);
+  const [lettoreSchermo, setLettoreSchermo] = useState(false);
+  const [bloccoBiometrico, setBloccoBiometrico] = useState(false);
+  const [appBloccata, setAppBloccata] = useState(true);
+  const [sicurezzaStato, setSicurezzaStato] = useState('Dati sensibili piccoli: SecureStore del telefono.');
+  const [backupPassword, setBackupPassword] = useState('');
   const [soundsOn, setSoundsOn] = useState(true);
   const [favoriteGames, setFavoriteGames] = useState<string[]>([]);
   const [gameSearch, setGameSearch] = useState('');
@@ -3061,6 +3157,8 @@ export default function App() {
           }
           if (typeof data.tutorialDone === 'boolean') setTutorialDone(data.tutorialDone);
           if (['auto', 'giorno', 'notte'].includes(data.nightMode)) setNightMode(data.nightMode);
+          if (data.altoContrasto === true) setAltoContrasto(true);
+          if (data.bloccoBiometrico === true) setBloccoBiometrico(true);
           if (typeof data.soundsOn === 'boolean') setSoundsOn(data.soundsOn);
           if (Array.isArray(data.favoriteGames)) {
             setFavoriteGames(data.favoriteGames.filter((x: any) => CATALOGO_GIOCHI.some((g) => g.id === x)).slice(0, 60));
@@ -3252,6 +3350,12 @@ export default function App() {
           if (grezzo) await AsyncStorage.setItem(`${STORAGE_KEY}-backup`, grezzo);
         } catch (e2) {}
       } finally {
+        try {
+          const chiaveSicura = await SecureStore.getItemAsync('paga-pegno-ia-chiave');
+          if (chiaveSicura && !chiaveSicura.startsWith('sb_secret')) setIaChiavePubblica(chiaveSicura.slice(0, 300));
+          const emailSicura = await SecureStore.getItemAsync('paga-pegno-account-email');
+          if (emailSicura) setAccount((a) => ({ ...a, email: emailSicura.slice(0, 120) }));
+        } catch {}
         setStorageReady(true);
       }
     })();
@@ -3263,7 +3367,7 @@ export default function App() {
     // tasto rallenta il telefono; si salva 700 ms dopo l'ultima
     // modifica e si salta la scrittura se il contenuto è identico.
     const timerSalvataggio = setTimeout(() => {
-    const contenuto = JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, alcolProvaCreatore, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria });
+    const contenuto = JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account: { ...account, email: '' }, altoContrasto, bloccoBiometrico, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, alcolProvaCreatore, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria });
     if (contenuto !== ultimoSalvataggioRef.current) {
       ultimoSalvataggioRef.current = contenuto;
       AsyncStorage.setItem(STORAGE_KEY, contenuto).catch(() => {
@@ -3272,7 +3376,67 @@ export default function App() {
     }
     }, 700);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, alcolProvaCreatore, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, altoContrasto, bloccoBiometrico, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, alcolProvaCreatore, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria, storageReady]);
+
+  // Dati sensibili piccoli fuori da AsyncStorage: SecureStore
+  // (Keychain/Keystore del telefono). Progressi gioco restano locali.
+  useEffect(() => {
+    if (!storageReady) return;
+    const t = setTimeout(() => {
+      SecureStore.setItemAsync('paga-pegno-ia-chiave', iaChiavePubblica.trim().slice(0, 300)).catch(() => {});
+      SecureStore.setItemAsync('paga-pegno-account-email', account.email.trim().slice(0, 120)).catch(() => {});
+    }, 500);
+    return () => clearTimeout(t);
+  }, [storageReady, iaChiavePubblica, account.email]);
+
+  // Lettore schermo: stato vero dal telefono + annuncio cambio schermata.
+  useEffect(() => {
+    let vivo = true;
+    AccessibilityInfo.isScreenReaderEnabled().then((v) => { if (vivo) setLettoreSchermo(!!v); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setLettoreSchermo);
+    return () => { vivo = false; sub.remove(); };
+  }, []);
+  useEffect(() => {
+    if (lettoreSchermo) AccessibilityInfo.announceForAccessibility(TITOLI_SCHERMATA[screen]);
+  }, [screen, lettoreSchermo]);
+
+  async function sbloccaApp() {
+    if (!bloccoBiometrico) { setAppBloccata(false); return; }
+    try {
+      const esito = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Sblocca Paga Pegno!', cancelLabel: 'Annulla',
+        fallbackLabel: 'Usa codice telefono', disableDeviceFallback: false,
+      });
+      if (esito.success) { setAppBloccata(false); setSicurezzaStato('✅ Sbloccata con biometria/codice telefono.'); }
+      else setSicurezzaStato('🔒 Non sbloccata: riprova.');
+    } catch { setSicurezzaStato('🔒 Biometria non disponibile su questo telefono.'); }
+  }
+  useEffect(() => {
+    if (!storageReady) return;
+    if (!bloccoBiometrico) setAppBloccata(false);
+  }, [storageReady, bloccoBiometrico]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (stato) => {
+      if (stato !== 'active' && bloccoBiometrico) setAppBloccata(true);
+    });
+    return () => sub.remove();
+  }, [bloccoBiometrico]);
+  async function cambiaBloccoBiometrico(v: boolean) {
+    if (!v) { setBloccoBiometrico(false); setAppBloccata(false); return; }
+    try {
+      const hardware = await LocalAuthentication.hasHardwareAsync();
+      const iscritta = await LocalAuthentication.isEnrolledAsync();
+      if (!hardware || !iscritta) {
+        Alert.alert('Biometria non pronta', 'Questo telefono non ha impronta/viso attivo. Accendilo nelle impostazioni del telefono.');
+        return;
+      }
+      const esito = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Conferma per accendere il blocco', cancelLabel: 'Annulla',
+        fallbackLabel: 'Usa codice telefono', disableDeviceFallback: false,
+      });
+      if (esito.success) { setBloccoBiometrico(true); setAppBloccata(false); setSicurezzaStato('✅ Blocco biometrico acceso.'); }
+    } catch { Alert.alert('Biometria non disponibile', 'Non riesco ad usarla su questo telefono.'); }
+  }
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -3321,7 +3485,7 @@ export default function App() {
   // Modalità notte: automatica dalle 20:00 alle 07:00 (l'ora si
   // aggiorna ogni minuto con premiumNow), oppure sempre giorno/notte.
   const oraAdesso = new Date(premiumNow).getHours();
-  const notteAttiva = nightMode === 'notte'
+  const notteAttiva = altoContrasto || nightMode === 'notte'
     || (nightMode === 'auto' && (oraAdesso >= 20 || oraAdesso < 7));
 
   // Suoni e musichetta senza nuove dipendenze: vibrazione + voce/toni
@@ -6752,17 +6916,28 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
     }
   }
 
-  function creaCodiceBackup() {
+  async function creaCodiceBackup() {
     const payload = { app: 'paga-pegno', versione: APP_VERSION, creato: Date.now(),
       players, partita, filtroHome, customObblighi, mazziPersonalizzati, cartePersonalizzate, dailyDone, statistichePersonali, segnalazioni, analytics,
       premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId };
-    setBackupCodice(codificaBackup(JSON.stringify(payload)));
-    accodaAzione('backup-creato', APP_VERSION);
-    Alert.alert('☁️ Codice backup pronto', 'Copialo e conservalo: ripristina profili, punti e partita.');
+    const testo = JSON.stringify(payload);
+    if (backupPassword.trim().length >= 4) {
+      setBackupCodice(await cifraBackup(testo, backupPassword.trim()));
+      accodaAzione('backup-cifrato-creato', APP_VERSION);
+      Alert.alert('🔐 Backup cifrato pronto', 'Serve la stessa password per ripristinarlo. Non perderla.');
+    } else {
+      setBackupCodice(codificaBackup(testo));
+      accodaAzione('backup-creato', APP_VERSION);
+      Alert.alert('☁️ Codice backup pronto', 'Senza password è solo codificato, non cifrato. Metti una password per cifrarlo.');
+    }
   }
-  function importaCodiceBackup() {
+  async function importaCodiceBackup() {
     try {
-      const data = JSON.parse(decodificaBackup(importCodice.trim()));
+      const grezzo = importCodice.trim();
+      const testo = grezzo.startsWith('PPENC1.')
+        ? await decifraBackup(grezzo, backupPassword.trim())
+        : decodificaBackup(grezzo);
+      const data = JSON.parse(testo);
       if (!data || data.app !== 'paga-pegno' || !Array.isArray(data.players) || !data.players.length) {
         throw new Error('non valido');
       }
@@ -6788,7 +6963,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
         } },
       ]);
     } catch (e) {
-      Alert.alert('Codice non valido', 'Controlla di aver incollato tutto il codice backup.');
+      Alert.alert('Codice non valido', 'Controlla codice e password del backup cifrato.');
     }
   }
   function salvaCloudAnteprima() {
@@ -6839,7 +7014,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
 
   return (
     <SafeAreaView
-      style={[styles.root, { backgroundColor: notteAttiva ? '#12122B' : sfondoApp.root }]}
+      style={[styles.root, { backgroundColor: altoContrasto ? '#000000' : notteAttiva ? '#12122B' : sfondoApp.root }]}
       onTouchStart={registraAttivita}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -7663,6 +7838,10 @@ Modalità, giocatori, shot. Poi scegli il modo.
                 Punti, penalità e statistiche restano sul telefono e nel codice backup.
               </Text>
               <Bottone testo="☁️ Salva cloud (anteprima)" colori={['#6A1B9A', '#311B92']} piccolo onPress={salvaCloudAnteprima} />
+              <TextInput style={[styles.input, notteAttiva && styles.inputNotte]} value={backupPassword}
+                onChangeText={setBackupPassword} secureTextEntry autoCapitalize="none" autoCorrect={false}
+                placeholder="Password backup (min 4, per cifrare)" placeholderTextColor={notteAttiva ? '#B0BEC5' : '#78909C'} />
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Con password: backup cifrato. Senza: solo codificato.</Text>
               <Bottone testo="🔐 Crea codice backup" colori={['#FB8C00', '#E65100']} piccolo onPress={creaCodiceBackup} />
               {!!backupCodice && (
                 <TextInput style={[styles.input, notteAttiva && styles.inputNotte]} value={backupCodice}
@@ -7804,6 +7983,23 @@ Modalità, giocatori, shot. Poi scegli il modo.
                   selezionata={appLanguage === l.code}
                   onPress={() => { setAppLanguage(l.code); setImpostazioneAperta(null); }} />
               ))}
+            </GruppoImpostazioni>
+
+            <GruppoImpostazioni titolo="Accessibilità e dati">
+              <RigaImpostazione icona="◐" nome="Alto contrasto"
+                descrizione="Nero, bianco e testi forti">
+                <InterruttoreSiNo value={altoContrasto} onChange={setAltoContrasto} />
+              </RigaImpostazione>
+              <RigaImpostazione icona="🔊" nome="Lettore schermo"
+                descrizione={lettoreSchermo ? 'Acceso: annuncio ogni schermata' : 'Spento sul telefono'}
+                valore={lettoreSchermo ? 'SÌ' : 'NO'} />
+              <RigaImpostazione icona="👆" nome="Blocco biometrico"
+                descrizione="Impronta/viso o codice telefono, se disponibili">
+                <InterruttoreSiNo value={bloccoBiometrico} onChange={cambiaBloccoBiometrico} />
+              </RigaImpostazione>
+              <Text style={styles.impostazioniNota}>
+                {sicurezzaStato} Account vero: anteprima finché non c'è server. Backup con password: cifrato.
+              </Text>
             </GruppoImpostazioni>
 
             <GruppoImpostazioni titolo="Sicurezza">
@@ -11687,6 +11883,14 @@ Chat su questo telefono, durante la partita.
           )}
         </View>
       )}
+      {appBloccata && storageReady && bloccoBiometrico && (
+        <View style={styles.bloccoOverlay} accessibilityViewIsModal>
+          <Text style={styles.bloccoEmoji}>🔒</Text>
+          <Text style={styles.bloccoTitolo}>Paga Pegno! bloccata</Text>
+          <Text style={styles.bloccoTesto}>{sicurezzaStato}</Text>
+          <Bottone testo="👆 Sblocca" colori={['#6A1B9A', '#311B92']} onPress={sbloccaApp} />
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -12070,6 +12274,13 @@ const styles = StyleSheet.create({
   tutorialTitolo: { fontSize: 30, fontWeight: '900', color: '#6A1B9A', textAlign: 'center' },
   tutorialTesto: { fontSize: 20, fontWeight: '700', color: '#263238', textAlign: 'center', marginVertical: 12, lineHeight: 28 },
   tutorialDots: { fontSize: 20, textAlign: 'center', marginVertical: 6 },
+  bloccoOverlay: {
+    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 99,
+    backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', padding: 28,
+  },
+  bloccoEmoji: { fontSize: 84, textAlign: 'center' },
+  bloccoTitolo: { fontSize: 34, fontWeight: '900', color: '#FFFFFF', textAlign: 'center', marginVertical: 12 },
+  bloccoTesto: { fontSize: 20, fontWeight: '700', color: '#FFFFFF', textAlign: 'center', marginBottom: 20, lineHeight: 28 },
 
   // --- Home stile gioco mobile (disposizione foto, grafica nostra) ---
   gameTopBar: {
