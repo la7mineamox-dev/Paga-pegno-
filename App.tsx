@@ -132,7 +132,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // 5) Ricerca giochi e preferiti con la stella, salvati sul telefono.
 // Bar e locali (2-3-4-5 di Amine): modalità bar/pub tavolo contro
 // tavolo, classifica locali/bar per città, modalità viaggio a voce,
-// allenamento cervello giornaliero quiz/memoria con punti Lega.
+// sfide di gruppo al tavolo con punti Lega.
 // Tutto locale e onesto: online vero tra locali/città con server dopo.
 // Dado vivo scelto da Amine ("tutti e 5"): 1) occhi e bocca veri
 // animati (guarda, sbatte le palpebre, ride, si arrabbia buffo).
@@ -142,6 +142,9 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
+// Versione 0.4.6 — solo dinamiche di gruppo: rimossi i giochi
+// non di gruppo da catalogo/Home/modalità/missioni/negozio;
+// modalità alcol a pagamento in anteprima (18+, creatore prova).
 // Versione 0.4.5 — modernizzazione: interfaccia pulita, prestazioni
 // fluide (memo, debounce, cache/dedupe rete, animazioni solo attive
 // e ferme con movimento ridotto), sicurezza (mai segreti/log) e
@@ -231,13 +234,13 @@ type Player = {
 };
 
 type Screen =
-  | 'casa' | 'giochi' | 'tris' | 'forza4' | 'dadi' | 'ruota' | 'memory'
-  | 'scf' | 'quiz' | 'verita' | 'reazione' | 'torneo' | 'classifica' | 'premium' | 'online' | 'account' | 'amici' | 'video'
+  | 'casa' | 'giochi' | 'dadi' | 'ruota'
+  | 'quiz' | 'verita' | 'reazione' | 'torneo' | 'classifica' | 'premium' | 'online' | 'account' | 'amici' | 'video'
   | 'squadre' | 'miei-obblighi' | 'sfida-giornaliera' | 'medaglie' | 'festa'
   | 'voce-comica' | 'citta' | 'obbligo-segreto' | 'vergogna' | 'serata-tema'
   | 'mascotte' | 'verita-estrema' | 'famiglie' | 'obbligo-mondiale' | 'senza-telefono'
   | 'coppia' | 'ruota-premi' | 'sfida-1vs1' | 'compleanno' | 'bambini' | 'profilo'
-  | 'bar' | 'locali' | 'viaggio' | 'cervello' | 'impostazioni' | 'personalizza'
+  | 'bar' | 'locali' | 'viaggio' | 'impostazioni' | 'personalizza'
   | 'serata' | 'sfide' | 'social' | 'premi' | 'modalita' | 'negozio'
   | 'pre-partita' | 'partita' | 'riepilogo' | 'sistema' | 'mazzi';
 
@@ -249,8 +252,6 @@ const TITOLI_SCHERMATA: Record<Screen, string> = {
   casa: 'Home', giochi: 'Giochi', personalizza: 'Personalizza',
   classifica: 'Classifiche', impostazioni: 'Impostazioni',
   serata: 'Serata', sfide: 'Sfide', social: 'Social', premi: 'Premi',
-  tris: 'Tris', forza4: 'Forza 4', dadi: 'Dadi', ruota: 'Ruota obblighi',
-  memory: 'Memory', scf: 'Sasso Carta Forbice', quiz: 'Quiz',
   verita: 'Verità o Obbligo', reazione: 'Reazione veloce',
   mascotte: 'Dado che parla', festa: 'Festa grande',
   'serata-tema': 'Serata a tema', 'senza-telefono': 'Senza telefono',
@@ -259,7 +260,6 @@ const TITOLI_SCHERMATA: Record<Screen, string> = {
   'miei-obblighi': 'Obblighi vostri', 'voce-comica': 'Voce comica',
   vergogna: 'Ruota della vergogna',
   'sfida-giornaliera': 'Sfida del giorno', torneo: 'Torneo settimanale',
-  'sfida-1vs1': 'Sfida 1 contro 1', cervello: 'Allenamento cervello',
   'obbligo-mondiale': 'Obbligo del giorno', 'obbligo-segreto': 'Obbligo segreto',
   'verita-estrema': 'Verità estrema',
   amici: 'Amici e inviti', online: 'Online', squadre: 'Coppie e squadre',
@@ -275,15 +275,14 @@ const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   casa: 'casa', giochi: 'casa', personalizza: 'casa', classifica: 'casa',
   impostazioni: 'casa', serata: 'casa', sfide: 'casa', social: 'casa',
   premi: 'casa',
-  tris: 'giochi', forza4: 'giochi', dadi: 'giochi', ruota: 'giochi',
-  memory: 'giochi', scf: 'giochi', quiz: 'giochi', verita: 'giochi',
+  dadi: 'giochi', ruota: 'giochi', quiz: 'giochi', verita: 'giochi',
   reazione: 'giochi',
   mascotte: 'serata', festa: 'serata', 'serata-tema': 'serata',
   'senza-telefono': 'serata', coppia: 'serata', compleanno: 'serata',
   bambini: 'serata', bar: 'serata', viaggio: 'serata',
   'miei-obblighi': 'serata', 'voce-comica': 'serata', vergogna: 'serata',
   'sfida-giornaliera': 'sfide', torneo: 'sfide', 'sfida-1vs1': 'sfide',
-  cervello: 'sfide', 'obbligo-mondiale': 'sfide',
+  'obbligo-mondiale': 'sfide',
   'obbligo-segreto': 'sfide', 'verita-estrema': 'sfide',
   amici: 'social', online: 'social', squadre: 'social', citta: 'social',
   famiglie: 'social', locali: 'social', video: 'social', profilo: 'social',
@@ -321,7 +320,6 @@ const SEZIONI_MENU: SezioneMenu[] = [
       { screen: 'sfida-giornaliera', emoji: '🌅', nome: 'Sfida del giorno', descrizione: '1 missione al giorno' },
       { screen: 'torneo', emoji: '🏆', nome: 'Torneo settimanale', descrizione: 'Corona e 1 mese Premium gratis' },
       { screen: 'sfida-1vs1', emoji: '⚔️', nome: 'Sfida 1 contro 1', descrizione: 'Locale o online' },
-      { screen: 'cervello', emoji: '🧠', nome: 'Allenamento cervello', descrizione: 'Quiz e memoria ogni giorno' },
       { screen: 'obbligo-mondiale', emoji: '🌍', nome: 'Obbligo del giorno', descrizione: 'Lo stesso per tutti, oggi' },
       { screen: 'obbligo-segreto', emoji: '🕵️', nome: 'Obbligo segreto', descrizione: 'Uno lo vede, gli altri indovinano' },
       { screen: 'verita-estrema', emoji: '🚀', nome: 'Verità estrema', descrizione: 'Leggero · Folle · Follissimo' },
@@ -372,13 +370,8 @@ const CATALOGO_GIOCHI: GiocoCatalogo[] = [
   { id: 'vergogna', emoji: '👑', nome: 'Ruota vergogna', blocco: 'party', family: false, serata: true, regole: 'Corona buffa e titolo comico, solo se il giocatore vuole.', colori: ['#FF8F00', '#E65100'] },
   { id: 'festa', emoji: '🎉', nome: 'Festa grande', blocco: 'party', family: true, serata: true, regole: 'Fino a 20 giocatori, turni rapidi col timer.', colori: ['#EC407A', '#880E4F'] },
   { id: 'bambini', emoji: '🧸', nome: 'Bambini e famiglia', blocco: 'party', family: true, serata: false, regole: 'Zero alcol, obblighi dolci e quiz facili per tutti.', colori: ['#26A69A', '#004D40'] },
-  { id: 'tris', emoji: '❌', nome: 'Tris', blocco: 'mini', family: true, serata: true, regole: 'Tre in fila vince il round. Partita lampo.', colori: ['#1E88E5', '#0D47A1'] },
-  { id: 'scf', emoji: '✂️', nome: 'Sasso Carta Forbice', blocco: 'mini', family: true, serata: true, regole: 'Scegli in segreto: sasso, carta o forbice. Chi perde paga.', colori: ['#43A047', '#1B5E20'] },
   { id: 'reazione', emoji: '⚡', nome: 'Reazione veloce', blocco: 'mini', family: true, serata: true, regole: 'Aspetta il verde e tocca subito. Più veloce vince.', colori: ['#5E35B1', '#311B92'] },
   { id: 'dadi', emoji: '🎲', nome: 'Dadi', blocco: 'mini', family: true, serata: true, regole: 'Tira i dadi: numero più alto vince il round.', colori: ['#FB8C00', '#E65100'] },
-  { id: 'memory', emoji: '🧠', nome: 'Memory', blocco: 'mini', family: true, serata: true, regole: 'Trova le coppie uguali. Più coppie, più punti.', colori: ['#00ACC1', '#006064'] },
-  { id: 'cervello', emoji: '🧩', nome: 'Allenamento cervello', blocco: 'mini', family: true, serata: true, regole: 'Quiz e memoria ogni giorno, con calma.', colori: ['#00897B', '#004D40'] },
-  { id: 'forza4', emoji: '🔴', nome: 'Forza 4', blocco: 'competitive', family: true, serata: true, regole: 'Quattro pedine in fila vince. Sfida a due.', colori: ['#E53935', '#B71C1C'] },
   { id: 'torneo', emoji: '🏆', nome: 'Tornei', blocco: 'competitive', family: true, serata: true, regole: 'Eliminazione diretta: resta un solo campione.', colori: ['#F9A825', '#E65100'] },
   { id: 'sfida-1vs1', emoji: '⚔️', nome: 'Sfida 1 contro 1', blocco: 'competitive', family: true, serata: true, regole: 'Due giocatori, round rapidi, chi fa più punti vince.', colori: ['#0277BD', '#01579B'] },
   { id: 'squadre', emoji: '🤝', nome: 'Coppie e squadre', blocco: 'competitive', family: true, serata: true, regole: 'Squadre contro squadre: punti insieme.', colori: ['#6D4C41', '#3E2723'] },
@@ -533,6 +526,7 @@ type Segnalazione = { id: string; tipo: string; nome: string; testo: string; tim
 type AnalyticsLocali = { modalita: Record<string, number>; eventi: number; bug: number; sorprese: number; segnalazioni: number };
 const ANALYTICS_VUOTI: AnalyticsLocali = { modalita: {}, eventi: 0, bug: 0, sorprese: 0, segnalazioni: 0 };
 const PACCHETTI_FREEMIUM = [
+  { id: 'alcol-18', emoji: '🍹', nome: 'Modalità alcol 18+', prezzo: '1,99 €', sotto: 'Sblocco alcol solo maggiorenni, max 4 shot' },
   { id: 'sfide-extra', emoji: '🎉', nome: 'Sfide extra Serata', prezzo: '1,99 €', sotto: '100 sorprese e obblighi nuovi' },
   { id: 'family-extra', emoji: '🧸', nome: 'Pacchetto Family', prezzo: '1,99 €', sotto: 'Giochi dolci per tutta la famiglia' },
   { id: 'no-ads', emoji: '🚫', nome: 'Niente pubblicità', prezzo: '2,99 €/mese', sotto: 'Premium: 3 giorni gratis' },
@@ -732,7 +726,7 @@ const MISSIONI_GIORNALIERE = [
   '💧 Bevi 2 bicchieri grandi d’acqua durante la serata',
   '💬 Manda 3 messaggi gentili in chat di partita',
   '🎁 Manda un regalo virtuale a un amico in chat',
-  '🧠 Vinci una coppia a Memory',
+  '👥 Vinci un round in squadra col gruppo',
   '❓ Rispondi giusto a una domanda del Quiz',
   '⚡ Fai una Reazione veloce sotto i 400 ms',
   '😂 Fai ridere il gruppo con una battuta',
@@ -747,15 +741,15 @@ type EventoGiorno = { emoji: string; nome: string; missione: string; giocoId: Sc
 const EVENTI_GIORNO: EventoGiorno[] = [
   { emoji: '🎡', nome: 'Giorno della Ruota', missione: 'Gira la ruota e completa un obbligo', giocoId: 'ruota', family: false },
   { emoji: '❓', nome: 'Giorno Quiz', missione: 'Rispondi giusto a 3 domande Quiz', giocoId: 'quiz', family: true },
-  { emoji: '🧠', nome: 'Giorno Memory', missione: 'Trova 3 coppie a Memory', giocoId: 'memory', family: true },
+  { emoji: '🤝', nome: 'Giorno Squadre', missione: 'Vinci un round in squadra col gruppo', giocoId: 'squadre', family: true },
   { emoji: '⚡', nome: 'Giorno Lampo', missione: 'Vinci un round di Reazione veloce', giocoId: 'reazione', family: true },
   { emoji: '🤫', nome: 'Giorno Verità', missione: 'Rispondi a una Verità o fai un Obbligo', giocoId: 'verita', family: false },
   { emoji: '🎲', nome: 'Giorno Dadi', missione: 'Fai un doppio con i dadi', giocoId: 'dadi', family: true },
   { emoji: '🏆', nome: 'Giorno Torneo', missione: 'Gioca una sfida di torneo', giocoId: 'torneo', family: true },
   { emoji: '👑', nome: 'Giorno Corona', missione: 'Ruota della vergogna: titolo comico, solo se vuoi', giocoId: 'vergogna', family: false },
   { emoji: '🧸', nome: 'Giorno Family', missione: 'Gioca una partita dolce in famiglia, zero alcol', giocoId: 'bambini', family: true },
-  { emoji: '✂️', nome: 'Giorno Sfida', missione: 'Vinci a Sasso Carta Forbice', giocoId: 'scf', family: true },
-  { emoji: '🔴', nome: 'Giorno Forza 4', missione: 'Vinci una partita a Forza 4', giocoId: 'forza4', family: true },
+  { emoji: '🎉', nome: 'Giorno Festa', missione: 'Gioca un round di Festa grande col gruppo', giocoId: 'festa', family: true },
+  { emoji: '⚡', nome: 'Giorno Gruppo', missione: 'Vinci Reazione veloce davanti al gruppo', giocoId: 'reazione', family: true },
   { emoji: '🕵️', nome: 'Giorno Segreto', missione: 'Completa un obbligo segreto senza farti scoprire', giocoId: 'obbligo-segreto', family: false },
   { emoji: '💧', nome: 'Giorno Acqua', missione: 'Bevi 2 bicchieri grandi d’acqua e brinda', giocoId: 'quiz', family: true },
   { emoji: '😂', nome: 'Giorno Risate', missione: 'Fai ridere il gruppo con una battuta', giocoId: 'verita', family: true },
@@ -997,10 +991,10 @@ const STANZE_ANTEPRIMA = [
   { id: 'a2', nome: 'Quiz del venerdì', gioco: '❓ Quiz', lingua: 'it', giocatori: 5, max: 8, modalita: '💧 Senza alcol' },
   { id: 'a3', nome: 'Party night', gioco: '🎲 Dadi', lingua: 'en', giocatori: 4, max: 6, modalita: '🍹 Con alcol 18+' },
   { id: 'a4', nome: 'Soirée rigolote', gioco: '🤫 Verità o Obbligo', lingua: 'fr', giocatori: 2, max: 6, modalita: '💧 Senza alcol' },
-  { id: 'a5', nome: 'Noche de juegos', gioco: '🔴 Forza 4', lingua: 'es', giocatori: 2, max: 4, modalita: '💧 Senza alcol' },
+  { id: 'a5', nome: 'Noche de juegos', gioco: '🤝 Coppie e squadre', lingua: 'es', giocatori: 2, max: 4, modalita: '💧 Senza alcol' },
   { id: 'a6', nome: 'سهرة الأصدقاء', gioco: '🏆 Torneo', lingua: 'ar', giocatori: 6, max: 8, modalita: '💧 Senza alcol' },
-  { id: 'a7', nome: 'Seară cu prietenii', gioco: '❌ Tris', lingua: 'ro', giocatori: 2, max: 4, modalita: '💧 Senza alcol' },
-  { id: 'a8', nome: 'Вечір з друзями', gioco: '🧠 Memory', lingua: 'uk', giocatori: 3, max: 6, modalita: '💧 Senza alcol' },
+  { id: 'a7', nome: 'Seară cu prietenii', gioco: '🎉 Festa grande', lingua: 'ro', giocatori: 2, max: 4, modalita: '💧 Senza alcol' },
+  { id: 'a8', nome: 'Вечір з друзями', gioco: '❓ Quiz', lingua: 'uk', giocatori: 3, max: 6, modalita: '💧 Senza alcol' },
 ];
 
 const OBBLIGHI = [
@@ -1357,7 +1351,7 @@ const SERATE_AUTO: SerataAuto[] = [
     id: 'estate', nome: 'Serata Estate', emoji: '🏖️', temaId: 'estate',
     giochi: [
       { id: 'reazione', emoji: '⚡', nome: 'Reazione veloce' },
-      { id: 'memory', emoji: '🧠', nome: 'Memory' },
+      { id: 'festa', emoji: '🎉', nome: 'Festa grande' },
       { id: 'dadi', emoji: '🎲', nome: 'Dadi' },
     ],
     musica: '🏖️ Ritmo da spiaggia: onde, gelato e risate',
@@ -1378,7 +1372,7 @@ const SERATE_AUTO: SerataAuto[] = [
   {
     id: 'neon', nome: 'Serata Neon Party', emoji: '🌃', temaId: 'classico',
     giochi: [
-      { id: 'scf', emoji: '✂️', nome: 'Sasso Carta Forbice' },
+      { id: 'reazione', emoji: '⚡', nome: 'Reazione veloce' },
       { id: 'torneo', emoji: '🏆', nome: 'Torneo' },
       { id: 'vergogna', emoji: '👑', nome: 'Ruota della vergogna' },
     ],
@@ -1390,7 +1384,7 @@ const SERATE_AUTO: SerataAuto[] = [
     id: 'cinema', nome: 'Serata Cinema', emoji: '🎬', temaId: 'classico',
     giochi: [
       { id: 'verita', emoji: '🤫', nome: 'Verità o Obbligo' },
-      { id: 'memory', emoji: '🧠', nome: 'Memory' },
+      { id: 'squadre', emoji: '🤝', nome: 'Coppie e squadre' },
       { id: 'quiz', emoji: '❓', nome: 'Quiz' },
     ],
     musica: '🎬 Colonna sonora da film: presentazioni da star',
@@ -1604,11 +1598,11 @@ const RUOTA_PREMI_VUOTA: WheelRewardState = {
 
 // --- 3) Sfida 1 contro 1: sfide rapide, stessa lingua online ---
 const SFIDE_1VS1 = [
-  '⚔️ Sasso Carta Forbice: il migliore su 3 mani vince il round',
+  '🕵️ Obbligo segreto: chi lo scopre per primo vince il round',
   '⚡ Reazione veloce: chi tocca prima quando diventa verde vince',
   '🎲 Dadi: un lancio a testa, numero più alto vince',
-  '❌ Tris veloce: una partita secca, chi vince prende il round',
-  '🧠 Memory: chi trova più coppie vince il round',
+  '🤫 Verità lampo: risposta più divertente, votata dal gruppo, vince',
+  '🤝 Squadre: il gruppo vota la coppia più affiatata',
   '❓ Quiz lampo: 3 domande, chi ne indovina di più vince',
   '😂 Battuta sfida: chi fa ridere di più gli altri vince',
   '🎡 Ruota: chi pesca l’obbligo più buffo e lo fa meglio vince',
@@ -1759,7 +1753,7 @@ const TEMI: TemaPack[] = [
 ];
 
 
-// --- Bar/pub, viaggio, cervello (2-3-4-5 di Amine) ---
+// --- Bar/pub e viaggio di gruppo ---
 const SFIDE_BAR = [
   'Quiz lampo: il tavolo che risponde prima vince il round!',
   'Mimo a sorpresa: un giocatore mima, il suo tavolo indovina in 30 secondi!',
@@ -1768,7 +1762,7 @@ const SFIDE_BAR = [
   'Parola proibita: descrivi senza dire la parola, il tavolo indovina!',
   'Dadi battaglia: ogni tavolo tira un dado, numero più alto vince!',
   'Canta il ritornello: il tavolo che lo finisce meglio vince!',
-  'Memory lampo: ricorda le 4 emoji mostrate dalla mascotte!',
+  'Mimo di gruppo: tutto il tavolo indovina insieme!',
 ];
 const SFIDE_VIAGGIO = [
   'Di una città con la lettera che dice la mascotte, a turno senza ripetere!',
@@ -1780,27 +1774,13 @@ const SFIDE_VIAGGIO = [
   'Racconta in 20 secondi la cosa più buffa del viaggio!',
   'Numeri a turno: chi dice un multiplo di 3 deve fare il verso di un animale!',
 ];
-const QUIZ_CERVELLO = [
-  { q: '🧠 Quanto fa 7 × 8?', options: ['54', '56', '64'], answer: 1 },
-  { q: '🧠 Qual è la capitale della Francia?', options: ['Londra', 'Parigi', 'Madrid'], answer: 1 },
-  { q: '🧠 Quanti minuti ci sono in 2 ore e mezza?', options: ['120', '150', '180'], answer: 1 },
-  { q: '🧠 Quale numero viene dopo 3, 6, 12, 24?', options: ['36', '48', '30'], answer: 1 },
-  { q: '🧠 Quante lettere ha la parola PAGA PEGNO senza spazio?', options: ['8', '9', '10'], answer: 1 },
-  { q: '🧠 Se oggi è mercoledì, tra 3 giorni è?', options: ['Venerdì', 'Sabato', 'Domenica'], answer: 1 },
-  { q: '🧠 Qual è il pianeta più vicino al Sole?', options: ['Venere', 'Mercurio', 'Marte'], answer: 1 },
-  { q: '🧠 Quanto fa 100 − 37?', options: ['63', '67', '73'], answer: 0 },
-];
-const SEQUENZE_CERVELLO = [
-  ['🍕','🚗','🐱','⚽'], ['🌈','🎸','🍦','🚀'], ['🐶','🍎','✈️','🎈'],
-  ['⚽','🍕','🚀','🐱'], ['🎲','👑','💧','🔥'], ['🍦','🌈','🚗','🎸'],
-];
 
 const MAX_SHOT = 4;
 
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.4.5';
+const APP_VERSION = '0.4.6';
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -1836,7 +1816,7 @@ function useMovimentoRidotto() {
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
-const PUNTI = { vittoria: 10, obbligo: 5, acquaBicchiere: 2, torneo: 50, torneoSettimanale: 100, sfidaGiornaliera: 20, squadra: 10, obbligoSegreto: 15, obbligoMondiale: 25, coppia: 10, sfida1vs1: 20, compleanno: 10, bambini: 5, bar: 15, viaggio: 10, cervello: 20 };
+const PUNTI = { vittoria: 10, obbligo: 5, acquaBicchiere: 2, torneo: 50, torneoSettimanale: 100, sfidaGiornaliera: 20, squadra: 10, obbligoSegreto: 15, obbligoMondiale: 25, coppia: 10, sfida1vs1: 20, compleanno: 10, bambini: 5, bar: 15, viaggio: 10 };
 
 function puntiDa(vittorie: number, obblighi: number, acqua: number, tornei = 0) {
   return vittorie * PUNTI.vittoria + obblighi * PUNTI.obbligo
@@ -2552,6 +2532,9 @@ export default function App() {
   ]);
   const [newName, setNewName] = useState('');
   const [alcoholMode, setAlcoholMode] = useState(false);
+  // Modalità alcol a pagamento (anteprima): sblocco futuro a pagamento,
+  // per ora solo prova creatore. Gratis = sempre senza alcol.
+  const [alcolProvaCreatore, setAlcolProvaCreatore] = useState(false);
   const [selectedId, setSelectedId] = useState('p1');
   const [obbligo, setObbligo] = useState('');
   const [obbligoPerId, setObbligoPerId] = useState('');
@@ -2682,13 +2665,6 @@ export default function App() {
     return () => loop.stop();
   }, [screen]);
 
-  // Tris
-  const [tris, setTris] = useState<string[]>(Array(9).fill(''));
-  const [trisTurn, setTrisTurn] = useState<'X' | 'O'>('X');
-
-  // Forza 4
-  const [forza, setForza] = useState<string[][]>(Array.from({ length: 6 }, () => Array(7).fill('')));
-  const [forzaTurn, setForzaTurn] = useState<'R' | 'G'>('R');
 
   // Dadi
   const [diceCount, setDiceCount] = useState(2);
@@ -2696,18 +2672,6 @@ export default function App() {
   const [diceRolling, setDiceRolling] = useState(false);
   const [diceHistory, setDiceHistory] = useState<string[]>([]);
 
-  // Memory
-  const MEMORY_EMOJI = ['🍕', '🚗', '🐱', '⚽', '🎸', '🍦', '🚀', '🌈'];
-  const [memory, setMemory] = useState<string[]>(() => mescola([...MEMORY_EMOJI, ...MEMORY_EMOJI]));
-  const [memoryOpen, setMemoryOpen] = useState<number[]>([]);
-  const [memoryDone, setMemoryDone] = useState<number[]>([]);
-  const [memoryTurn, setMemoryTurn] = useState(0);
-  const [memoryScore, setMemoryScore] = useState<[number, number]>([0, 0]);
-
-  // Sasso Carta Forbice
-  const [scfStep, setScfStep] = useState<0 | 1 | 2>(0);
-  const [scfPicks, setScfPicks] = useState<string[]>([]);
-  const [scfResult, setScfResult] = useState('');
 
   // Quiz
   const [quizIdx, setQuizIdx] = useState(0);
@@ -2884,7 +2848,7 @@ export default function App() {
   const [kidsMode, setKidsMode] = useState(false);
   const [kidsText, setKidsText] = useState('');
   const [kidsKind, setKidsKind] = useState<'verita' | 'obbligo' | ''>('');
-  // Bar/pub tavolo contro tavolo, viaggio a voce, cervello giornaliero.
+  // Bar/pub tavolo contro tavolo, viaggio a voce di gruppo.
   const [barNameA, setBarNameA] = useState('Tavolo 1');
   const [barNameB, setBarNameB] = useState('Tavolo 2');
   const [barScore, setBarScore] = useState<[number, number]>([0, 0]);
@@ -2893,11 +2857,6 @@ export default function App() {
   const [travelTurn, setTravelTurn] = useState(0);
   const [travelText, setTravelText] = useState('');
   const [travelScore, setTravelScore] = useState<Record<string, number>>({});
-  const [brainDone, setBrainDone] = useState<Record<string, string>>({});
-  const [brainCorrect, setBrainCorrect] = useState(0);
-  const [brainIdx, setBrainIdx] = useState(0);
-  const [brainFeedback, setBrainFeedback] = useState('');
-  const [brainSeqShown, setBrainSeqShown] = useState(false);
   // Campi giorno/mese/anno della data di nascita nel Profilo: si
   // salvano solo col bottone, così una data a metà non rovina quella vera.
   const [birthDay, setBirthDay] = useState('');
@@ -2987,7 +2946,10 @@ export default function App() {
               setChatAuthorId(puliti[0].id);
             }
           }
-          if (typeof data.alcoholMode === 'boolean') setAlcoholMode(data.alcoholMode);
+          if (data.alcolProvaCreatore === true) setAlcolProvaCreatore(true);
+          // Vecchi salvataggi con alcol acceso: resta spento finché
+          // non c'è sblocco a pagamento (o prova creatore) + conferma 18+.
+          setAlcoholMode(false);
           if (Array.isArray(data.friends)) {
             setFriends(data.friends
               .filter((f: any) => f && typeof f.name === 'string' && f.name.trim())
@@ -3101,7 +3063,7 @@ export default function App() {
           if (['auto', 'giorno', 'notte'].includes(data.nightMode)) setNightMode(data.nightMode);
           if (typeof data.soundsOn === 'boolean') setSoundsOn(data.soundsOn);
           if (Array.isArray(data.favoriteGames)) {
-            setFavoriteGames(data.favoriteGames.filter((x: any) => typeof x === 'string').slice(0, 60));
+            setFavoriteGames(data.favoriteGames.filter((x: any) => CATALOGO_GIOCHI.some((g) => g.id === x)).slice(0, 60));
           }
           if (Array.isArray(data.weeklyEntrants)) {
             setWeeklyEntrants(data.weeklyEntrants.filter((x: any) => typeof x === 'string'));
@@ -3189,13 +3151,7 @@ export default function App() {
           if (Array.isArray(data.barScore) && data.barScore.length === 2) {
             setBarScore([Math.max(0, Math.floor(data.barScore[0]) || 0), Math.max(0, Math.floor(data.barScore[1]) || 0)]);
           }
-          if (data.brainDone && typeof data.brainDone === 'object') {
-            const pulitoCervello: Record<string, string> = {};
-            Object.entries(data.brainDone).forEach(([id, giorno]: [string, any]) => {
-              if (typeof giorno === 'string') pulitoCervello[id] = giorno;
-            });
-            setBrainDone(pulitoCervello);
-          }
+          // brainDone dei vecchi salvataggi: ignorato, nessun crash.
           if (typeof data.premiumRewardUntil === 'number' && data.premiumRewardUntil > 0) {
             setPremiumRewardUntil(data.premiumRewardUntil);
           }
@@ -3223,8 +3179,7 @@ export default function App() {
           }
           // 0.4.1: riprendi partita esatta e impostazioni rete/sicurezza.
           if (data.filtroHome === 'family' || data.filtroHome === 'serata') setFiltroHome(data.filtroHome);
-          if (data.partita && typeof data.partita === 'object'
-            && CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId)) {
+          if (data.partita && typeof data.partita === 'object') {
             const rec = (v: any) => {
               const out: Record<string, number> = {};
               if (v && typeof v === 'object') Object.entries(v).forEach(([k, n]: [string, any]) => {
@@ -3233,7 +3188,7 @@ export default function App() {
               return out;
             };
             setPartita({
-              giocoId: data.partita.giocoId,
+              giocoId: CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId) ? data.partita.giocoId : 'ruota',
               round: Math.min(20, Math.max(1, Math.floor(data.partita.round) || 1)),
               turnoIdx: Math.max(0, Math.floor(data.partita.turnoIdx) || 0),
               azioniRound: Math.max(0, Math.floor(data.partita.azioniRound) || 0),
@@ -3279,7 +3234,7 @@ export default function App() {
             const modalita: Record<string, number> = {};
             if (data.analytics.modalita && typeof data.analytics.modalita === 'object') {
               Object.entries(data.analytics.modalita).forEach(([k, n]: [string, any]) => {
-                if (typeof n === 'number') modalita[k.slice(0, 40)] = Math.max(0, Math.floor(n));
+                if (typeof n === 'number' && CATALOGO_GIOCHI.some((g) => g.id === k)) modalita[k] = Math.max(0, Math.floor(n));
               });
             }
             setAnalytics({ modalita,
@@ -3308,7 +3263,7 @@ export default function App() {
     // tasto rallenta il telefono; si salva 700 ms dopo l'ultima
     // modifica e si salta la scrittura se il contenuto è identico.
     const timerSalvataggio = setTimeout(() => {
-    const contenuto = JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria });
+    const contenuto = JSON.stringify({ players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, alcolProvaCreatore, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria });
     if (contenuto !== ultimoSalvataggioRef.current) {
       ultimoSalvataggioRef.current = contenuto;
       AsyncStorage.setItem(STORAGE_KEY, contenuto).catch(() => {
@@ -3317,7 +3272,7 @@ export default function App() {
     }
     }, 700);
     return () => clearTimeout(timerSalvataggio);
-  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, brainDone, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria, storageReady]);
+  }, [players, alcoholMode, premiumTrialStart, premiumRewardUntil, diceStyleId, backgroundId, livelliCarte, puntiSpesiCarte, chatMessages, appLanguage, account, weeklyEntrants, weeklyLanguage, weeklyChampions, friends, notifications, themeId, teams, customObblighi, mazziPersonalizzati, cartePersonalizzate, mazzoTab, mazzoSelezionatoId, dailyDone, statistichePersonali, voceComicaAttiva, dadoParlanteAttivo, secretScore, serataAutoId, mascotId, worldDone, wheelReward, birthdayId, kidsMode, chatFilterLevel, tutorialDone, nightMode, soundsOn, favoriteGames, barNameA, barNameB, barScore, alcolProvaCreatore, voceDadoId, dadoGelosoAttivo, ultimaAttivitaDado, iaDadoAttiva, commentiIaAttivi, frequenzaCommenti, codiceReferral, invitiCondivisi, giocatoriPortati, condivisioniFatte, iaSupabaseUrl, iaChiavePubblica, filtroHome, partita, sorpreseAttive, frequenzaSorprese, offlineMode, codaSync, realtimeAttivo, cloudAttivo, segnalazioni, analytics, configRemota, configUltimoFetch, annuncioVistoVersione, telemetriaConsenso, telemetriaEndpoint, erroriLocali, codaTelemetria, storageReady]);
 
   // Stato Premium: prova gratuita di 3 giorni OPPURE mese gratis vinto
   // dal campione settimanale. In entrambi i casi niente pubblicità e
@@ -4361,8 +4316,30 @@ export default function App() {
   // Modalità alcol solo maggiorenni: se un giocatore presente ha la
   // data di nascita e risulta sotto i 18 anni, l'alcol si spegne.
   useEffect(() => {
-    if (alcoholMode && players.some(minorenneConData)) setAlcoholMode(false);
-  }, [alcoholMode, players]);
+    if (alcoholMode && (!alcolProvaCreatore || players.some(minorenneConData))) setAlcoholMode(false);
+  }, [alcoholMode, alcolProvaCreatore, players]);
+
+  // Accensione alcol: solo con sblocco a pagamento (anteprima: prova
+  // creatore) e conferma 18+ ogni volta. Nessun pagamento vero ora.
+  function cambiaModalitaAlcol(v: boolean) {
+    if (!v) { setAlcoholMode(false); parla('Modalità senza alcol.'); return; }
+    if (kidsMode) return;
+    if (players.some(minorenneConData)) {
+      Alert.alert('Modalità alcol solo 18+', 'Un giocatore è sotto i 18 anni: alcol spento.');
+      return;
+    }
+    if (!alcolProvaCreatore) {
+      Alert.alert('🔒 Modalità alcol a pagamento',
+        'Sblocco alcol: 1,99 €, solo 18+. Anteprima: presto, adesso nessun pagamento. Gratis giochi senza alcol.',
+        [{ text: 'Ho 18+ anni', onPress: () => Alert.alert('🔒 Ancora bloccata', 'Grazie! Lo sblocco a pagamento arriva presto. Adesso: senza alcol.') },
+         { text: 'Annulla', style: 'cancel' }]);
+      return;
+    }
+    Alert.alert('🍹 Conferma 18+',
+      'Tutti i giocatori hanno 18+ anni? Max 4 shot, Passa sempre, allergie e non beve rispettati.',
+      [{ text: 'Sì, tutti 18+', onPress: () => { setAlcoholMode(true); parla('Modalità con alcol, solo maggiorenni.'); } },
+       { text: 'No, annulla', style: 'cancel' }]);
+  }
 
   function salvaDataNascita() {
     if (!selected) return;
@@ -5630,48 +5607,6 @@ export default function App() {
     setTravelText(''); setTravelTurn((t) => t + 1);
     parla('Turno passato, prossimo giocatore!');
   }
-  // --- 5) Cervello: quiz + memoria, punti una volta al giorno ---
-  function cervelloOggiFatto() {
-    const chi = selected || players[0];
-    return !!chi && brainDone[chi.id] === chiaveGiorno(Date.now());
-  }
-  function rispondiCervello(scelta: number) {
-    const chi = selected || players[0];
-    if (!chi) return;
-    const domanda = QUIZ_CERVELLO[brainIdx % QUIZ_CERVELLO.length];
-    if (scelta === domanda.answer) {
-      const giuste = brainCorrect + 1;
-      setBrainCorrect(giuste);
-      setBrainFeedback(`✅ Giusto ${chi.name}! ${giuste}/3 per i punti di oggi.`);
-      if (giuste >= 3 && !cervelloOggiFatto()) {
-        setBrainDone((prev) => ({ ...prev, [chi.id]: chiaveGiorno(Date.now()) }));
-        setPlayers((prev) => prev.map((pl) => (pl.id === chi.id
-          ? { ...pl, stagionePuntiExtra: (pl.stagionePuntiExtra || 0) + PUNTI.cervello } : pl)));
-        mascotteDice(`Cervello in forma ${chi.name}! Più ${PUNTI.cervello} punti Lega di oggi!`, '🧠');
-        festa(); suono('vittoria');
-      } else parla('Giusto! Continua così!');
-    } else {
-      setBrainFeedback(`❌ Sbagliato, era: ${domanda.options[domanda.answer]}. Riprova con la prossima!`);
-      parla('Sbagliato, ma il cervello si allena anche così!');
-    }
-    setBrainIdx((i) => i + 1);
-  }
-  function memoriaCervelloGiusta() {
-    const chi = selected || players[0];
-    if (!chi) return;
-    setBrainSeqShown(false);
-    const giuste = brainCorrect + 1;
-    setBrainCorrect(giuste);
-    setBrainFeedback(`✅ Memoria perfetta ${chi.name}! ${giuste}/3 per i punti di oggi.`);
-    if (giuste >= 3 && !cervelloOggiFatto()) {
-      setBrainDone((prev) => ({ ...prev, [chi.id]: chiaveGiorno(Date.now()) }));
-      setPlayers((prev) => prev.map((pl) => (pl.id === chi.id
-        ? { ...pl, stagionePuntiExtra: (pl.stagionePuntiExtra || 0) + PUNTI.cervello } : pl)));
-      mascotteDice(`Memoria da campione ${chi.name}! Più ${PUNTI.cervello} punti Lega!`, '🧠');
-      festa();
-    }
-  }
-
   function torneoVinto(p: Player, settimanale = false) {
     // Bonus stagione per il campione (oltre alle vittorie delle sfide).
     // Settimanale Lega: anche punti extra. Mai punti per bere.
@@ -5793,7 +5728,7 @@ export default function App() {
   function daiShot() {
     if (!selected) return;
     if (!alcoholMode) {
-      Alert.alert('Modalità senza alcol', 'Attiva la modalità con alcol (solo maggiorenni) oppure usa la ruota degli obblighi.');
+      Alert.alert('🔒 Modalità alcol a pagamento', 'Sblocco alcol 1,99 € solo 18+: anteprima, presto. Gratis usa la ruota degli obblighi, senza alcol.');
       return;
     }
     if (minorenneConData(selected)) {
@@ -5933,77 +5868,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attesaChiave, attesaNome, attesaCosa, dadoParlanteAttivo, attivitaTick, showTutorial]);
 
-  // ---------- Tris ----------
-  function trisWinner(board: string[]): string {
-    const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-    for (const [a, b, c] of lines) {
-      if (board[a] && board[a] === board[b] && board[a] === board[c]) return board[a];
-    }
-    return board.every(Boolean) ? 'Pari' : '';
-  }
-
-  function giocaTris(i: number) {
-    if (tris[i] || trisWinner(tris)) return;
-    const next = [...tris];
-    next[i] = trisTurn;
-    setTris(next);
-    const w = trisWinner(next);
-    if (w && w !== 'Pari') {
-      const vincitore = w === 'X' ? players[0] : players[1];
-      const perdente = w === 'X' ? players[1] : players[0];
-      setMessaggio(`Vince ${vincitore?.name || w}! Chi perde paga il pegno.`);
-      parla(`Vince ${vincitore?.name || w}! Obbligo per chi ha perso!`);
-      vittoria(vincitore);
-      if (perdente) setSelectedId(perdente.id);
-    } else if (w === 'Pari') {
-      setMessaggio('Pari! Rigiochiamo, nessuno paga… per ora!');
-      parla('Pari! Rigiochiamo.');
-    } else {
-      setTrisTurn(trisTurn === 'X' ? 'O' : 'X');
-    }
-  }
-
-  // ---------- Forza 4 ----------
-  function forzaWinner(board: string[][]): string {
-    const dirs = [[0,1],[1,0],[1,1],[1,-1]];
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
-      const v = board[r][c];
-      if (!v) continue;
-      for (const [dr, dc] of dirs) {
-        let ok = true;
-        for (let k = 1; k < 4; k++) {
-          const rr = r + dr * k, cc = c + dc * k;
-          if (rr < 0 || rr >= 6 || cc < 0 || cc >= 7 || board[rr][cc] !== v) { ok = false; break; }
-        }
-        if (ok) return v;
-      }
-    }
-    return '';
-  }
-
-  function giocaForza(col: number) {
-    if (forzaWinner(forza)) return;
-    const next = forza.map((row) => [...row]);
-    for (let r = 5; r >= 0; r--) {
-      if (!next[r][col]) {
-        next[r][col] = forzaTurn;
-        setForza(next);
-        const w = forzaWinner(next);
-        if (w) {
-          const vincitore = w === 'R' ? players[0] : players[1];
-          const perdente = w === 'R' ? players[1] : players[0];
-          setMessaggio(`Forza 4! Vince ${vincitore?.name || ''}. Chi perde paga il pegno.`);
-          parla('Forza quattro! Obbligo per chi ha perso!');
-          vittoria(vincitore);
-          if (perdente) setSelectedId(perdente.id);
-        } else {
-          setForzaTurn(forzaTurn === 'R' ? 'G' : 'R');
-        }
-        return;
-      }
-    }
-  }
-
   // ---------- Dadi che rotolano ----------
   function lanciaDadi() {
     if (diceRolling) return;
@@ -6034,69 +5898,6 @@ export default function App() {
         parla(`Dadi: ${result.join(', ')}. Totale ${totale}.${chi ? ' Tocca a ' + chi.name + '!' : ''}`);
       }
     }, 90);
-  }
-
-  // ---------- Memory ----------
-  function nuovaMemory() {
-    setMemory(mescola([...MEMORY_EMOJI, ...MEMORY_EMOJI]));
-    setMemoryOpen([]); setMemoryDone([]); setMemoryTurn(0); setMemoryScore([0, 0]); setObbligo('');
-  }
-
-  function giocaMemory(i: number) {
-    if (memoryDone.includes(i) || memoryOpen.includes(i) || memoryOpen.length >= 2) return;
-    const open = [...memoryOpen, i];
-    setMemoryOpen(open);
-    if (open.length === 2) {
-      const [a, b] = open;
-      if (memory[a] === memory[b]) {
-        const done = [...memoryDone, a, b];
-        setMemoryDone(done);
-        const score: [number, number] = [...memoryScore] as [number, number];
-        score[memoryTurn]++;
-        setMemoryScore(score);
-        setMemoryOpen([]);
-        parla('Coppia trovata!');
-        if (done.length === memory.length) {
-          const vincitore = score[0] === score[1] ? null : players[score[0] > score[1] ? 0 : 1];
-          const perdente = score[0] === score[1] ? null : players[score[0] > score[1] ? 1 : 0];
-          setMessaggio(vincitore ? `Memory finito! Vince ${vincitore.name} ${score[0]} a ${score[1]}.` : 'Memory finito in pari!');
-          parla(vincitore ? `Vince ${vincitore.name}!` : 'Pari!');
-          vittoria(vincitore || undefined);
-          if (perdente) setSelectedId(perdente.id);
-        }
-      } else {
-        setTimeout(() => {
-          setMemoryOpen([]);
-          setMemoryTurn(memoryTurn === 0 ? 1 : 0);
-        }, 850);
-      }
-    }
-  }
-
-  // ---------- Sasso Carta Forbice ----------
-  function giocaScf(scelta: string) {
-    if (scfStep === 0) {
-      setScfPicks([scelta]);
-      setScfStep(1);
-      setScfResult(`Passa il telefono a ${players[1]?.name || 'Giocatore 2'}: non sbirciare!`);
-    } else if (scfStep === 1) {
-      const picks = [scfPicks[0], scelta];
-      setScfPicks(picks);
-      setScfStep(2);
-      const batte: Record<string, string> = { '🪨': '✂️', '📄': '🪨', '✂️': '📄' };
-      if (picks[0] === picks[1]) {
-        setScfResult(`Pari! Tutti e due ${picks[0]}. Rigiochiamo!`);
-        parla('Pari! Rigiochiamo!');
-      } else {
-        const vince0 = batte[picks[0]] === picks[1];
-        const vincitore = vince0 ? players[0] : players[1];
-        const perdente = vince0 ? players[1] : players[0];
-        setScfResult(`${picks[0]} contro ${picks[1]}: vince ${vincitore?.name || ''}! Chi perde paga il pegno.`);
-        parla(`Vince ${vincitore?.name || ''}! Obbligo per chi ha perso!`);
-        vittoria(vincitore);
-        if (perdente) setSelectedId(perdente.id);
-      }
-    }
   }
 
   // ---------- Quiz ----------
@@ -6343,12 +6144,8 @@ export default function App() {
   // Giochi veri, una cosa sola: gli extra stanno nelle sezioni
   // Serata/Sfide/Social/Premi (SEZIONI_MENU), niente doppioni qui.
   const GIOCHI: { id: Screen; emoji: string; nome: string; colori: [string, string] }[] = [
-    { id: 'tris', emoji: '❌', nome: 'Tris', colori: ['#1E88E5', '#0D47A1'] },
-    { id: 'forza4', emoji: '🔴', nome: 'Forza 4', colori: ['#E53935', '#B71C1C'] },
     { id: 'dadi', emoji: '🎲', nome: 'Dadi', colori: ['#FB8C00', '#E65100'] },
     { id: 'ruota', emoji: '🎡', nome: 'Ruota obblighi', colori: ['#8E24AA', '#4A148C'] },
-    { id: 'memory', emoji: '🧠', nome: 'Memory', colori: ['#00ACC1', '#006064'] },
-    { id: 'scf', emoji: '✂️', nome: 'Sasso Carta Forbice', colori: ['#43A047', '#1B5E20'] },
     { id: 'quiz', emoji: '❓', nome: 'Quiz', colori: ['#F9A825', '#F57F17'] },
     { id: 'verita', emoji: '🤫', nome: 'Verità o Obbligo', colori: ['#D81B60', '#880E4F'] },
     { id: 'reazione', emoji: '⚡', nome: 'Reazione veloce', colori: ['#5E35B1', '#311B92'] },
@@ -6392,12 +6189,11 @@ export default function App() {
   const livelloHome = livelloLega(puntiLegaHome);
   const ruotaPremiPronta = wheelReward.lastDay !== oggiKey;
   const sfidaGiornoPronta = !selected || dailyDone[selected.id]?.lastDay !== oggiKey;
-  const cervelloPronto = !selected || brainDone[selected.id] !== oggiKey;
   const obbligoMondialePronto = !selected || worldDone[selected.id] !== oggiKey;
   const forzieriHome: { emoji: string; nome: string; pronto: boolean; screen: Screen }[] = [
     { emoji: '🎡', nome: 'Ruota premi', pronto: ruotaPremiPronta, screen: 'ruota-premi' },
     { emoji: '🌅', nome: 'Sfida giorno', pronto: sfidaGiornoPronta, screen: 'sfida-giornaliera' },
-    { emoji: '🧠', nome: 'Cervello', pronto: cervelloPronto, screen: 'cervello' },
+    { emoji: '🤝', nome: 'Squadre', pronto: true, screen: 'squadre' },
     { emoji: '🌍', nome: 'Obbligo mondo', pronto: obbligoMondialePronto, screen: 'obbligo-mondiale' },
   ];
 
@@ -6975,7 +6771,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
         { text: 'Sì, ripristina', onPress: () => {
           setPlayers(data.players.map((pl: any, i: number) => ({ ...nuovoGiocatore(pl.name || 'Giocatore', i), ...pl,
             shots: Math.min(MAX_SHOT, Math.max(0, Math.floor(pl.shots) || 0)) })));
-          if (data.partita && CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId)) setPartita(data.partita);
+          if (data.partita && typeof data.partita === 'object') setPartita({ ...data.partita, giocoId: CATALOGO_GIOCHI.some((g) => g.id === data.partita.giocoId) ? data.partita.giocoId : 'ruota' });
           if (Array.isArray(data.customObblighi)) {
             setCustomObblighi(data.customObblighi.filter((o: any) => o && !testoObbligoVietato(String(o.text || ''))));
           }
@@ -6986,7 +6782,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
           }
           if (data.dailyDone && typeof data.dailyDone === 'object') setDailyDone(data.dailyDone);
           if (data.statistichePersonali) setStatistichePersonali(pulisciStatistiche(data.statistichePersonali));
-          if (data.analytics) setAnalytics({ ...ANALYTICS_VUOTI, ...data.analytics });
+          if (data.analytics) setAnalytics({ ...ANALYTICS_VUOTI, ...data.analytics, modalita: Object.fromEntries(Object.entries(data.analytics.modalita || {}).filter(([k]) => CATALOGO_GIOCHI.some((g) => g.id === k))) });
           setImportCodice('');
           Alert.alert('✅ Backup ripristinato', 'Profili, punti e partita sono tornati.');
         } },
@@ -7573,11 +7369,11 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             </View>
             <View style={styles.homeGrid}>
               {([
-                ['memory','🃏','Carte classiche','Memory e carte','#1E88E5'],
-                ['giochi','🎲','Giochi da tavolo','9 giochi veri','#43A047'],
+                ['mazzi','🃏','Mazzi di carte','Carte del gruppo','#1E88E5'],
+                ['giochi','🎲','Giochi di gruppo','5 giochi veri','#43A047'],
                 ['torneo','🏆','Tornei amichevoli','Corona settimanale','#E53935'],
               ] as [Screen,string,string,string,string][]).filter(([dest]) => !configRemota.gamesDisabled.includes(dest)).map(([dest,emoji,nome,sotto,colore])=>(
-                <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=> dest === 'giochi' ? setScreen(dest) : apriPrePartita(dest)} accessibilityRole="button">
+                <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=> dest === 'giochi' || dest === 'mazzi' ? setScreen(dest) : apriPrePartita(dest)} accessibilityRole="button">
                   <Text style={styles.modalitaEmoji}>{emoji}</Text>
                   <Text style={styles.modalitaNome}>{nome}</Text>
                   <Text style={styles.modalitaSub}>{sotto}</Text>
@@ -7639,27 +7435,16 @@ Modalità, giocatori, shot. Poi scegli il modo.
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
                   {kidsMode
                     ? '🧸 Bambini e famiglia: zero alcol, sempre'
-                    : alcoholMode ? '🍹 Con alcol (solo maggiorenni)' : '💧 Senza alcol, per tutti'}
+                    : alcoholMode ? '🍹 Con alcol 18+ (prova creatore)' : '💧 Senza alcol gratis · 🔒 Alcol 1,99 € 18+'}
                 </Text>
                 <Switch
                   value={alcoholMode && !kidsMode}
                   disabled={kidsMode}
-                  onValueChange={(v) => {
-                    if (kidsMode) return;
-                    if (v && players.some(minorenneConData)) {
-                      Alert.alert(
-                        'Modalità alcol solo 18+',
-                        'Un giocatore è sotto i 18 anni: alcol spento.',
-                      );
-                      return;
-                    }
-                    setAlcoholMode(v);
-                    parla(v ? 'Modalità con alcol, solo maggiorenni.' : 'Modalità senza alcol.');
-                  }}
+                  onValueChange={cambiaModalitaAlcol}
                 />
               </View>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o 3 bicchieri d’acqua. Chi ha bevuto di più: acqua e pausa.
+🔒 Alcol a pagamento 1,99 €, solo 18+ (anteprima, nessun pagamento ora). Gratis: senza alcol. Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o 3 bicchieri d’acqua.
               </Text>
             </View>
 
@@ -8027,22 +7812,11 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                 <InterruttoreSiNo value={kidsMode} onChange={cambiaModalitaBambini} />
               </RigaImpostazione>
               <RigaImpostazione icona="🍹" nome="Modalità con alcol"
-                descrizione={kidsMode ? 'Bloccata dai bambini' : 'Solo maggiorenni'}>
+                descrizione={kidsMode ? 'Bloccata dai bambini' : alcolProvaCreatore ? 'Prova creatore · conferma 18+' : '🔒 A pagamento 1,99 € · solo 18+ · anteprima'}>
                 <InterruttoreSiNo
                   value={alcoholMode && !kidsMode}
                   disabled={kidsMode}
-                  onChange={(v) => {
-                    if (kidsMode) return;
-                    if (v && players.some(minorenneConData)) {
-                      Alert.alert(
-                        'Modalità alcol solo 18+',
-                        'Un giocatore è sotto i 18 anni: alcol spento.',
-                      );
-                      return;
-                    }
-                    setAlcoholMode(v);
-                    parla(v ? 'Modalità con alcol, solo maggiorenni.' : 'Modalità senza alcol.');
-                  }}
+                  onChange={cambiaModalitaAlcol}
                 />
               </RigaImpostazione>
               <RigaImpostazione icona="🛡️" nome="Filtro chat forte"
@@ -8056,7 +7830,7 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                 />
               </RigaImpostazione>
               <Text style={styles.impostazioniNota}>
-                Max {MAX_SHOT} shot. Nessun premio in shot. Allergie e no-alcol sempre rispettati.
+                🔒 Alcol 1,99 € solo 18+, anteprima senza pagamento. Max {MAX_SHOT} shot. Nessun premio in shot. Allergie e no-alcol sempre rispettati.
                 Chat: avviso 1/3, 2/3, al 3/3 ban. Sblocco solo dall’host.
               </Text>
             </GruppoImpostazioni>
@@ -8179,6 +7953,10 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                       {iaInCorso ? 'Provo…' : 'Prova IA vera'}
                     </Text>
                   </Pressable>
+                  <RigaImpostazione icona="🍹" nome="Prova sblocco alcol"
+                    descrizione="Solo creatore: prova modalità alcol 18+">
+                    <InterruttoreSiNo value={alcolProvaCreatore} onChange={(v) => { setAlcolProvaCreatore(v); if (!v) setAlcoholMode(false); }} />
+                  </RigaImpostazione>
                   <RigaImpostazione icona="⚡" nome="Realtime WebSocket"
                     descrizione={realtimeStato}>
                     <InterruttoreSiNo value={realtimeAttivo} onChange={setRealtimeAttivo} />
@@ -8441,55 +8219,6 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
           </View>
         )}
 
-        {screen === 'tris' && (
-          <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>❌ Tris</Text>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-              {players[0]?.name || 'Giocatore 1'} = ❌ · {players[1]?.name || 'Giocatore 2'} = ⭕ · Tocca a {trisTurn === 'X' ? '❌' : '⭕'}
-            </Text>
-            <View style={styles.trisGrid}>
-              {tris.map((v, i) => (
-                <Pressable key={i} style={({ pressed }) => [styles.trisCell, { transform: [{ scale: pressed ? 0.9 : 1 }] }]} onPress={() => giocaTris(i)}>
-                  <Text style={styles.trisText}>{v === 'X' ? '❌' : v === 'O' ? '⭕' : ''}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {!!trisWinner(tris) && trisWinner(tris) !== 'Pari' && (
-              <Bottone testo="🎡 Dai l’obbligo a chi ha perso" colori={['#8E24AA', '#4A148C']} onPress={() => giraRuota()} />
-            )}
-            {bloccoObbligo}
-            <Bottone testo="Nuova partita" colori={['#607D8B', '#37474F']} piccolo
-              onPress={() => { setTris(Array(9).fill('')); setTrisTurn('X'); setObbligo(''); }} />
-          </View>
-        )}
-
-        {screen === 'forza4' && (
-          <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🔴 Forza 4</Text>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-              {players[0]?.name || 'Giocatore 1'} = 🔴 · {players[1]?.name || 'Giocatore 2'} = 🟡 · Tocca a {forzaTurn === 'R' ? '🔴' : '🟡'}
-            </Text>
-            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Tocca una colonna per far cadere il gettone.</Text>
-            <View style={styles.forzaBoard}>
-              {forza.map((row, r) => (
-                <View key={r} style={styles.forzaRow}>
-                  {row.map((v, c) => (
-                    <Pressable key={c} style={styles.forzaCell} onPress={() => giocaForza(c)}>
-                      <Text style={styles.forzaText}>{v === 'R' ? '🔴' : v === 'G' ? '🟡' : '⚪'}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ))}
-            </View>
-            {!!forzaWinner(forza) && (
-              <Bottone testo="🎡 Dai l’obbligo a chi ha perso" colori={['#8E24AA', '#4A148C']} onPress={() => giraRuota()} />
-            )}
-            {bloccoObbligo}
-            <Bottone testo="Nuova partita" colori={['#607D8B', '#37474F']} piccolo
-              onPress={() => { setForza(Array.from({ length: 6 }, () => Array(7).fill(''))); setForzaTurn('R'); setObbligo(''); }} />
-          </View>
-        )}
-
         {screen === 'dadi' && (
           <View style={[styles.card, notteAttiva && styles.cardNotte]}>
             <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎲 Dadi per scegliere</Text>
@@ -8565,68 +8294,6 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
               onPress={() => giraRuota()}
             />
             {bloccoObbligo}
-          </View>
-        )}
-
-        {screen === 'memory' && (
-          <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🧠 Memory</Text>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-              {players[0]?.name || 'Giocatore 1'}: {memoryScore[0]} coppie · {players[1]?.name || 'Giocatore 2'}: {memoryScore[1]} coppie
-            </Text>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>Tocca a: {players[memoryTurn]?.name || ''}</Text>
-            <View style={styles.memoryGrid}>
-              {memory.map((emoji, i) => {
-                const visibile = memoryOpen.includes(i) || memoryDone.includes(i);
-                return (
-                  <Pressable
-                    key={i}
-                    style={({ pressed }) => [
-                      styles.memoryCell,
-                      memoryDone.includes(i) && styles.memoryDone,
-                      { transform: [{ scale: pressed ? 0.9 : 1 }] },
-                    ]}
-                    onPress={() => giocaMemory(i)}
-                  >
-                    <Text style={styles.memoryText}>{visibile ? emoji : '❓'}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {memoryDone.length === memory.length && memoryScore[0] !== memoryScore[1] && (
-              <Bottone testo="🎡 Dai l’obbligo a chi ha perso" colori={['#8E24AA', '#4A148C']} onPress={() => giraRuota()} />
-            )}
-            {bloccoObbligo}
-            <Bottone testo="Nuova partita" colori={['#607D8B', '#37474F']} piccolo onPress={nuovaMemory} />
-          </View>
-        )}
-
-        {screen === 'scf' && (
-          <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>✂️ Sasso Carta Forbice</Text>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-              {scfStep === 0
-                ? `${players[0]?.name || 'Giocatore 1'}, scegli in segreto:`
-                : scfStep === 1
-                  ? `${players[1]?.name || 'Giocatore 2'}, tocca a te:`
-                  : 'Risultato!'}
-            </Text>
-            {scfStep < 2 && (
-              <View style={styles.row}>
-                {['🪨', '📄', '✂️'].map((e) => (
-                  <Pressable key={e} style={({ pressed }) => [styles.scfBtn, { transform: [{ scale: pressed ? 0.88 : 1 }] }]} onPress={() => giocaScf(e)}>
-                    <Text style={styles.scfText}>{e}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            {!!scfResult && <Text style={styles.obbligo}>{scfResult}</Text>}
-            {scfStep === 2 && !scfResult.startsWith('Pari') && (
-              <Bottone testo="🎡 Dai l’obbligo a chi ha perso" colori={['#8E24AA', '#4A148C']} onPress={() => giraRuota()} />
-            )}
-            {bloccoObbligo}
-            <Bottone testo="Rigiochiamo" colori={['#607D8B', '#37474F']} piccolo
-              onPress={() => { setScfStep(0); setScfPicks([]); setScfResult(''); setObbligo(''); }} />
           </View>
         )}
 
@@ -10354,51 +10021,6 @@ Tocca una voce per provarla subito.
                 <Bottone testo={`✅ Fatto! +${PUNTI.viaggio} punti Lega`} colori={['#43A047', '#1B5E20']} onPress={vinceViaggio} />
                 <Bottone testo="⏭️ Passa turno" colori={['#FB8C00', '#E65100']} piccolo onPress={passaViaggio} />
                 <Bottone testo="🔊 Ripeti a voce" colori={['#5E35B1', '#311B92']} piccolo onPress={() => parla(travelText)} />
-              </View>
-            )}
-          </View>
-        )}
-
-        {screen === 'cervello' && (
-          <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-            <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🧠 Allenamento cervello</Text>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-              Ogni giorno quiz e memoria: 3 risposte giuste e vinci
-              {' '}+{PUNTI.cervello} punti Lega, una volta al giorno per giocatore.
-            </Text>
-            <Text style={styles.chatLabel}>Giocatore: {selected ? selected.name : '-'}</Text>
-            <View style={styles.row}>
-              {players.map((pl) => (
-                <Pressable key={pl.id} style={[styles.tab, selectedId === pl.id && styles.tabActive]}
-                  onPress={() => { setSelectedId(pl.id); setBrainCorrect(0); setBrainFeedback(''); }}>
-                  <Text style={styles.tabText}>{pl.name}{brainDone[pl.id] === chiaveGiorno(Date.now()) ? ' ✅' : ''}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-              {cervelloOggiFatto()
-                ? '✅ Punti cervello di oggi già vinti: continua ad allenarti gratis, domani nuovi punti!'
-                : `🎯 Giuste oggi in questa sessione: ${brainCorrect}/3`}
-            </Text>
-            {!!brainFeedback && <Text style={styles.obbligo}>{brainFeedback}</Text>}
-            <Text style={styles.obbligo}>{QUIZ_CERVELLO[brainIdx % QUIZ_CERVELLO.length].q}</Text>
-            {QUIZ_CERVELLO[brainIdx % QUIZ_CERVELLO.length].options.map((opzione, i) => (
-              <Bottone key={opzione} testo={opzione} colori={['#5E35B1', '#311B92']} piccolo
-                onPress={() => rispondiCervello(i)} />
-            ))}
-            <Text style={styles.chatLabel}>🧠 Memoria: guarda la sequenza, nascondila e ripetila a voce!</Text>
-            {brainSeqShown ? (
-              <View>
-                <Text style={styles.obbligo}>{SEQUENZE_CERVELLO[brainIdx % SEQUENZE_CERVELLO.length].join(' ')}</Text>
-                <Bottone testo="🙈 Nascondi e ripeto a voce" colori={['#FB8C00', '#E65100']} piccolo
-                  onPress={() => { setBrainSeqShown(false); parla('Ora ripeti la sequenza a voce, senza guardare!'); }} />
-              </View>
-            ) : (
-              <View>
-                <Bottone testo="👀 Mostra sequenza memoria" colori={['#00838F', '#004D40']} piccolo
-                  onPress={() => setBrainSeqShown(true)} />
-                <Bottone testo="✅ Sequenza ripetuta giusta!" colori={['#43A047', '#1B5E20']} piccolo
-                  onPress={memoriaCervelloGiusta} />
               </View>
             )}
           </View>
@@ -12209,16 +11831,6 @@ const styles = StyleSheet.create({
     fontWeight: '800', color: '#4A148C', marginVertical: 14, textAlign: 'center',
     borderWidth: 2, borderColor: '#CE93D8',
   },
-  trisGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 288, alignSelf: 'center', marginVertical: 12 },
-  trisCell: {
-    width: 92, height: 92, margin: 2, backgroundColor: '#E3F2FD', borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center', borderBottomWidth: 5, borderBottomColor: '#90CAF9',
-  },
-  trisText: { fontSize: 46 },
-  forzaBoard: { backgroundColor: '#1565C0', borderRadius: 18, padding: 8, alignSelf: 'center', marginVertical: 12, borderBottomWidth: 7, borderBottomColor: '#0D47A1' },
-  forzaRow: { flexDirection: 'row' },
-  forzaCell: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  forzaText: { fontSize: 31 },
   diceRow: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center',
     gap: 10, marginVertical: 14,
@@ -12261,18 +11873,6 @@ const styles = StyleSheet.create({
   },
   wheelDot: { position: 'absolute', width: 34, height: 34, borderRadius: 17, marginLeft: -17, marginTop: -17, borderWidth: 2, borderColor: '#FFFFFF' },
   wheelCenter: { fontSize: 72 },
-  memoryGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 304, alignSelf: 'center', marginVertical: 12 },
-  memoryCell: {
-    width: 72, height: 72, margin: 2, backgroundColor: '#E0F7FA', borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center', borderBottomWidth: 5, borderBottomColor: '#4DD0E1',
-  },
-  memoryDone: { backgroundColor: '#C8E6C9', borderBottomColor: '#81C784' },
-  memoryText: { fontSize: 40 },
-  scfBtn: {
-    backgroundColor: '#E8F5E9', borderRadius: 20, padding: 18, marginRight: 10,
-    borderBottomWidth: 6, borderBottomColor: '#66BB6A',
-  },
-  scfText: { fontSize: 52 },
   quizQ: { fontSize: 24, fontWeight: '900', color: '#263238', marginVertical: 12, textAlign: 'center' },
   reactionBox: {
     height: 220, borderRadius: 22, backgroundColor: '#ECEFF1', alignItems: 'center',
