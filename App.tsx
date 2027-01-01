@@ -140,8 +140,9 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.7 — codice creatore semplice di 4 numeri,
-// robusto a spazi, virgolette e apici da copia-incolla.
+// Versione 0.3.8 — correzione sblocco creatore: Math.imul
+// (la moltiplicazione normale perdeva precisione e il codice
+// giusto veniva rifiutato). Codice semplice di 4 numeri.
 // Contenuti concentrati lontano dai bordi (0.3.6):
 // margine laterale unico 28, più aria sopra (32) e sotto (152),
 // colonna centrata max 560, header/schede/bottoni/griglie rientrati,
@@ -1362,7 +1363,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.7';
+const APP_VERSION = '0.3.8';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -3596,10 +3597,15 @@ export default function App() {
     // in chiaro nel codice. Serve solo a nascondere i campi ai clienti.
     // Toglie spazi, virgolette, apici e backtick da copia-incolla:
     // resta solo il codice semplice di 4 numeri.
-    const codice = creatoreCodice.replace(/[\s`'\"“”‘’]/g, '');
+    // Tiene solo le cifre: accetta spazi, virgolette, apici e
+    // anche il vecchio codice lungo che finisce con le 4 cifre.
+    const cifre = creatoreCodice.replace(/\D/g, '');
+    const codice = cifre.length > 4 ? cifre.slice(-4) : cifre;
     let impronta = 2166136261;
     for (let i = 0; i < codice.length; i += 1) {
-      impronta = ((impronta ^ codice.charCodeAt(i)) * 16777619) >>> 0;
+      // Math.imul obbligatorio: con * normale il prodotto supera
+      // la precisione dei numeri JS e l'impronta esce sbagliata.
+      impronta = Math.imul(impronta ^ codice.charCodeAt(i), 16777619) >>> 0;
     }
     if (impronta === 3178720666) {
       setCreatoreAperto(true);
@@ -5963,7 +5969,9 @@ Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o
                     onChangeText={setCreatoreCodice}
                     placeholder="Codice creatore"
                     secureTextEntry
+                    keyboardType="number-pad"
                     autoCapitalize="none"
+                    autoCorrect={false}
                     style={styles.input}
                   />
                   <Pressable onPress={apriAreaCreatore} style={styles.impostazioniBottoneNero}>
