@@ -6,7 +6,7 @@
         "foregroundImage": "./assets/icon.png"
       },
       "package": "it.pagapegno.app",
-      "versionCode": 11
+      "versionCode": 12
     },
     "icon": "./assets/icon.png",
     "ios": {
@@ -45,6 +45,6 @@
       "resizeMode": "contain"
     },
     "userInterfaceStyle": "light",
-    "version": "0.3.8"
+    "version": "0.3.9"
   }
 }

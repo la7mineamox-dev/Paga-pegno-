@@ -140,7 +140,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.8 — correzione sblocco creatore: Math.imul
+// Versione 0.3.9 — correzione sblocco creatore: Math.imul
 // (la moltiplicazione normale perdeva precisione e il codice
 // giusto veniva rifiutato). Codice semplice di 4 numeri.
 // Contenuti concentrati lontano dai bordi (0.3.6):
@@ -215,7 +215,7 @@ type Screen =
   | 'mascotte' | 'verita-estrema' | 'famiglie' | 'obbligo-mondiale' | 'senza-telefono'
   | 'coppia' | 'ruota-premi' | 'sfida-1vs1' | 'compleanno' | 'bambini' | 'profilo'
   | 'bar' | 'locali' | 'viaggio' | 'cervello' | 'impostazioni' | 'personalizza'
-  | 'serata' | 'sfide' | 'social' | 'premi';
+  | 'serata' | 'sfide' | 'social' | 'premi' | 'modalita' | 'negozio';
 
 // --- Navigazione 0.3.1: titoli e Indietro coerenti ovunque ---
 // Ogni schermata extra appartiene a UNA sezione (Serata, Sfide,
@@ -243,6 +243,7 @@ const TITOLI_SCHERMATA: Record<Screen, string> = {
   locali: 'Classifica locali', video: 'Video TikTok', profilo: 'Profilo',
   account: 'Account',
   'ruota-premi': 'Ruota premi', medaglie: 'Medaglie', premium: 'Premium',
+  modalita: 'Scegli modalità', negozio: 'Negozio',
 };
 const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   casa: 'casa', giochi: 'casa', personalizza: 'casa', classifica: 'casa',
@@ -262,6 +263,7 @@ const GENITORE_SCHERMATA: Record<Screen, Screen> = {
   famiglie: 'social', locali: 'social', video: 'social', profilo: 'social',
   account: 'social',
   'ruota-premi': 'premi', medaglie: 'premi', premium: 'premi',
+  modalita: 'casa', negozio: 'casa',
 };
 type VoceMenu = { screen: Screen; emoji: string; nome: string; descrizione: string };
 type SezioneMenu = { id: Screen; emoji: string; nome: string; descrizione: string; voci: VoceMenu[] };
@@ -728,6 +730,20 @@ function raritaCarta(indice: number, gratis?: boolean) {
   if (gratis) return 'Base';
   return ['Rara', 'Epica', 'Leggendaria', 'Rara', 'Epica', 'Leggendaria', 'Mitica'][indice % 7];
 }
+
+// Negozio 0.3.9: dorsi, tabelloni, dadi e sfondi nostri.
+// Alcuni a monete vere guadagnate, speciali € in anteprima bloccata.
+const NEGOZIO = [
+ {id:'dorso-classico',cat:'🃏 Dorsi carte',nome:'Dorso festa',emoji:'🎡',monete:0,colore:'#8E24AA'},
+ {id:'dorso-oro',cat:'🃏 Dorsi carte',nome:'Dorso oro',emoji:'👑',monete:300,colore:'#F9A825'},
+ {id:'dorso-neon',cat:'🃏 Dorsi carte',nome:'Dorso neon',emoji:'🌃',euro:'1,99',colore:'#311B92'},
+ {id:'tavolo-legno',cat:'🎲 Tabelloni',nome:'Tavolo caldo',emoji:'🪵',monete:0,colore:'#6D4C41'},
+ {id:'tavolo-festa',cat:'🎲 Tabelloni',nome:'Tavolo festa',emoji:'🎉',monete:400,colore:'#D81B60'},
+ {id:'tavolo-campione',cat:'🎲 Tabelloni',nome:'Tavolo campione',emoji:'🏆',euro:'2,99',colore:'#E65100'},
+ {id:'dado-negozio',cat:'🎲 Dadi e sfondi',nome:'Dado arcobaleno',emoji:'🌈',monete:250,colore:'#00897B'},
+ {id:'sfondo-negozio',cat:'🎲 Dadi e sfondi',nome:'Sfondo tramonto',emoji:'🌅',monete:250,colore:'#AD1457'},
+ {id:'pack-vip',cat:'🎲 Dadi e sfondi',nome:'Pack VIP',emoji:'💎',euro:'4,99',colore:'#4A148C'},
+] as const;
 
 const VERITA = [
   'Qual è la cosa più buffa che ti è successa quest’anno?',
@@ -1363,7 +1379,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.8';
+const APP_VERSION = '0.3.9';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -5448,6 +5464,10 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={styles.gamePillText}>{moneteSerataHome.toLocaleString('it-IT')}</Text>
                 <View style={styles.gamePlus}><Text style={styles.gamePlusText}>+</Text></View>
               </Pressable>
+              <Pressable onPress={() => setScreen('amici')} style={styles.gameGearBtn}
+                accessibilityLabel="Notifiche" accessibilityRole="button">
+                <Text style={styles.gearText}>🔔{notificheNonLette ? notificheNonLette : ''}</Text>
+              </Pressable>
               <Pressable
                 onPress={() => setScreen('impostazioni')}
                 style={styles.gameGearBtn}
@@ -5457,6 +5477,9 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={styles.gearText}>⚙️</Text>
               </Pressable>
             </View>
+            <Pressable onPress={() => setScreen('premium')} style={styles.hubVip} accessibilityRole="button">
+              <Text style={styles.hubVipText}>{premiumAttivo ? '👑 VIP Premium attivo' : '💎 VIP Premium · 3 giorni gratis'}</Text>
+            </Pressable>
             {(ascoltoAttivo || ascoltoVuoleRef.current) && (
               <Pressable onPress={() => spegniAscolto()} style={styles.ascoltoSpia}
                 accessibilityLabel="Il dado sta ascoltando. Tocca per spegnere subito il microfono">
@@ -5533,18 +5556,44 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             <Pressable
               style={({ pressed }) => [styles.gameBigBtn, styles.gameBtnBlue, styles.homeGioca,
                 { transform: [{ scale: pressed ? 0.97 : 1 }], opacity: pressed ? 0.92 : 1 }]}
-              onPress={giocaVeloce}
-              accessibilityLabel="Gioca subito, gioco a caso"
+              onPress={() => setScreen('modalita')}
+              accessibilityLabel="Gioca ora, scegli modalità"
               accessibilityRole="button"
             >
               <Text style={styles.gameBigBtnEmoji}>🎲</Text>
               <View style={styles.flex}>
-                <Text style={styles.gameBigBtnTitle}>Gioca</Text>
-                <Text style={styles.gameBigBtnSub}>Gioco a caso · chi perde paga</Text>
+                <Text style={styles.gameBigBtnTitle}>GIOCA ORA</Text>
+                <Text style={styles.gameBigBtnSub}>Scegli modalità · chi perde paga</Text>
               </View>
               <Text style={styles.gameBigBtnArrow}>▶️</Text>
             </Pressable>
 
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎯 Missioni di oggi</Text>
+              {([
+                ['🌅 Sfida del giorno', sfidaGiornoPronta ? 0 : 1, 1, 'sfida-giornaliera'],
+                ['🏅 Vinci partite', Math.min(3, selected?.wins || 0), 3, 'modalita'],
+                ['⭐ Guadagna 500 punti', Math.min(500, moneteSerataHome), 500, 'classifica'],
+              ] as [string, number, number, Screen][]).map(([nome, val, max, dest]) => (
+                <Pressable key={nome} onPress={() => setScreen(dest)} accessibilityRole="button" style={{marginBottom:10}}>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{nome} · {val}/{max} {val>=max?'✅':''}</Text>
+                  <View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${Math.round(val/max*100)}%`,backgroundColor:'#43A047'}]} /></View>
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.homeGrid}>
+              {([
+                ['amici','👥','Amici','Inviti e notifiche'],
+                ['negozio','🏪','Negozio','Dorsi e tabelloni'],
+                ['personalizza','🎨','Collezione','Dadi e sfondi'],
+                ['classifica','🏆','Classifica','Globale e amici'],
+              ] as [Screen,string,string,string][]).map(([dest,emoji,nome,sotto])=>(
+                <Pressable key={dest} style={[styles.homeTile, notteAttiva && styles.menuRigaNotte]} onPress={()=>setScreen(dest)} accessibilityRole="button">
+                  <Text style={styles.homeTileEmoji}>{emoji}</Text>
+                  <Text style={[styles.homeTileNome, notteAttiva && styles.testoNotte]}>{nome}</Text>
+                  <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>{sotto}</Text>
+                </Pressable>))}
+            </View>
             <View style={styles.homeGrid}>
               {([
                 ['giochi', '🎮', 'Giochi', `${GIOCHI.length} giochi`],
@@ -5572,6 +5621,71 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               sez.emoji, sez.nome, sez.descrizione, () => setScreen(sez.id),
               sez.id === 'premi' ? premiPronti : sez.id === 'social' ? notificheNonLette : 0,
             ))}
+          </View>
+        )}
+
+        {screen === 'modalita' && (
+          <View>
+            <Text style={[styles.sectionTitle, notteAttiva && styles.titoloNotte]}>🎮 Scegli la tua modalità</Text>
+            <View style={[styles.card, styles.tavoloGioco]}>
+              <Text style={styles.tavoloEmoji}>🃏 🎲 🏆</Text>
+              <Text style={styles.tavoloTurno}>Turno di {selected ? selected.name : 'Giocatore'}</Text>
+              <Text style={styles.tavoloSub}>Carte, dadi e pegno: chi perde paga.</Text>
+            </View>
+            <View style={styles.homeGrid}>
+              {([
+                ['memory','🃏','Carte classiche','Memory e carte','#1E88E5'],
+                ['giochi','🎲','Giochi da tavolo','9 giochi veri','#43A047'],
+                ['torneo','🏆','Tornei amichevoli','Corona settimanale','#E53935'],
+              ] as [Screen,string,string,string,string][]).map(([dest,emoji,nome,sotto,colore])=>(
+                <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=>setScreen(dest)} accessibilityRole="button">
+                  <Text style={styles.modalitaEmoji}>{emoji}</Text>
+                  <Text style={styles.modalitaNome}>{nome}</Text>
+                  <Text style={styles.modalitaSub}>{sotto}</Text>
+                </Pressable>))}
+              <Pressable style={[styles.modalitaCard,{backgroundColor:'#F9A825'}]} onPress={giocaVeloce} accessibilityRole="button">
+                <Text style={styles.modalitaEmoji}>⏱️</Text>
+                <Text style={styles.modalitaNome}>Partita veloce</Text>
+                <Text style={styles.modalitaSub}>Gioco a caso, subito</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {screen === 'negozio' && (
+          <View>
+            <Text style={[styles.sectionTitle, notteAttiva && styles.titoloNotte]}>🏪 Negozio</Text>
+            <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🪙 Monete spendibili: {saldoPuntiCarte} · 💎 Punti Lega: {puntiLegaHome}</Text>
+            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Speciali €: anteprima bloccata, nessun pagamento adesso.</Text>
+            {['🃏 Dorsi carte','🎲 Tabelloni','🎲 Dadi e sfondi'].map((cat)=>(
+              <View key={cat}>
+                <Text style={[styles.sezioneTitoloHome, notteAttiva && styles.titoloNotte]}>{cat}</Text>
+                <View style={styles.homeGrid}>
+                  {NEGOZIO.filter((x)=>x.cat===cat).map((item)=>{
+                    const chiave='negozio:'+item.id;
+                    const posseduto = !('monete' in item && item.monete>0) || !!livelliCarte[chiave];
+                    const inUso = livelliCarte['inuso:'+cat] === NEGOZIO.indexOf(item)+1;
+                    return (
+                      <Pressable key={item.id} style={[styles.modalitaCard,{backgroundColor:item.colore}]}
+                        accessibilityRole="button"
+                        onPress={()=>{
+                          if ('euro' in item) { Alert.alert('🔒 '+item.nome, item.euro+' € · Presto. Adesso nessun pagamento.'); return; }
+                          if (posseduto) { setLivelliCarte((prev)=>({...prev,['inuso:'+cat]:NEGOZIO.indexOf(item)+1})); parla(item.nome+' in uso!'); return; }
+                          const costo='monete' in item ? item.monete : 0;
+                          if (saldoPuntiCarte < costo) { Alert.alert('🪙 Monete non bastano','Servono '+costo+' monete, ne hai '+saldoPuntiCarte+'. Gioca per guadagnarne. Mai punti per bere.'); return; }
+                          Alert.alert('🏪 Compra con monete','Comprare '+item.nome+' per '+costo+' monete?',[
+                            {text:'No',style:'cancel'},
+                            {text:'Sì',onPress:()=>{setPuntiSpesiCarte((v)=>v+costo);setLivelliCarte((prev)=>({...prev,[chiave]:1,['inuso:'+cat]:NEGOZIO.indexOf(item)+1}));setBurst((b)=>b+1);parla(item.nome+' tuo!');}},
+                          ]);
+                        }}>
+                        <Text style={styles.modalitaEmoji}>{item.emoji}</Text>
+                        <Text style={styles.modalitaNome}>{item.nome}</Text>
+                        <Text style={styles.modalitaSub}>{inUso?'✅ IN USO':posseduto?'▶️ Usa':'euro' in item?'🔒 '+item.euro+' €':item.monete+' 🪙'}</Text>
+                      </Pressable>);})}
+                </View>
+              </View>))}
+            <Bottone testo="🎨 Collezione dadi e sfondi" colori={['#6A1B9A','#311B92']} onPress={()=>setScreen('personalizza')} />
+            <Bottone testo="💎 Premium VIP" colori={['#8E24AA','#4A148C']} onPress={()=>setScreen('premium')} />
           </View>
         )}
 
@@ -8155,7 +8269,7 @@ Tocca una voce per provarla subito.
             </Text>
             <View style={styles.row}>
               {([
-                ['amici', '👥 Amici'], ['lega', '🏅 Lega'], ['mondiale', '🌍 Mondiale'],
+                ['mondiale', '🌍 Globale'], ['amici', '👥 Amici'], ['lega', '📅 Settimanale'],
               ] as ['amici' | 'lega' | 'mondiale', string][]).map(([t, label]) => (
                 <Pressable
                   key={t}
@@ -8171,6 +8285,14 @@ Tocca una voce per provarla subito.
               ))}
             </View>
 
+            <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🏆 Podio</Text>
+              {[...players].sort((a,b)=>puntiStagione(b)-puntiStagione(a)).slice(0,3).map((p,i)=>(
+                <Text key={p.id} style={[styles.text, notteAttiva && styles.testoNotte]}>
+                  {['🥇 Oro','🥈 Argento','🥉 Bronzo'][i]} · {p.name} · {puntiStagione(p)} punti · {['500 💎 + avatar speciale','250 💎','100 💎'][i]}
+                </Text>))}
+              <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>🎁 Prossimo premio: 1000 💎 + titolo Campione. Globale online: anteprima, nomi veri solo locali.</Text>
+            </View>
             {classificaTab === 'amici' && (
               <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                 <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>👥 Classifica amici</Text>
@@ -8320,7 +8442,7 @@ Tocca una voce per provarla subito.
 
             {classificaTab === 'mondiale' && (
               <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🌍 Classifica mondiale</Text>
+                <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🌍 Classifica globale · anteprima online</Text>
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
                   Questa schermata è pronta, ma la classifica mondiale non è ancora attiva:
                   si accende con l’account email e il server gratuito, così i punti arrivano
@@ -8410,6 +8532,14 @@ Tocca una voce per provarla subito.
                   </View>
                 </View>
 
+                <View style={[styles.card, notteAttiva && styles.cardNotte]}>
+                  <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📊 Statistiche e trofei</Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🏅 Vittorie {selected.wins} · 🎡 Obblighi {selected.obblighiFatti} · 💧 Acqua {selected.water}</Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>🏆 Tornei {selected.stagioneTornei || 0} · ⭐ Lega {puntiStagione(selected)} · 🪙 Serata {puntiSerata(selected)}</Text>
+                  <Text style={[styles.text, notteAttiva && styles.testoNotte]}>{medaglieDi(selected).filter((m)=>m.sbloccata).map((m)=>m.emoji+' '+m.nome).join(' · ') || '🏅 Nessun trofeo ancora: gioca!'}</Text>
+                  <Bottone testo="🏪 Negozio: dorsi e tabelloni" colori={['#8E24AA','#4A148C']} piccolo onPress={()=>setScreen('negozio')} />
+                  <Bottone testo="🎨 Personalizza dadi e sfondi" colori={['#6A1B9A','#311B92']} piccolo onPress={()=>setScreen('personalizza')} />
+                </View>
                 <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                   <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>📸 Foto, nome e bio</Text>
                   <View style={styles.row}>
@@ -10117,4 +10247,14 @@ const styles = StyleSheet.create({
   },
   cartaMiglioraBtnSpento: { opacity: 0.65 },
   cartaMiglioraText: { color: '#FFFFFF', fontSize: 16, fontWeight: '900', textAlign: 'center' },
+  hubVip: { alignSelf:'center', backgroundColor:'#4A148C', borderRadius:999, paddingHorizontal:18, paddingVertical:10, marginBottom:12, borderWidth:2, borderColor:'#FFCA28' },
+  hubVipText: { color:'#FFECB3', fontSize:16, fontWeight:'900' },
+  tavoloGioco: { backgroundColor:'#5D4037', alignItems:'center', borderWidth:4, borderColor:'#FFCC80' },
+  tavoloEmoji: { fontSize:52, textAlign:'center' },
+  tavoloTurno: { color:'#FFFFFF', fontSize:24, fontWeight:'900', textAlign:'center' },
+  tavoloSub: { color:'#FFE0B2', fontSize:16, fontWeight:'700', textAlign:'center' },
+  modalitaCard: { width:'47.5%', minHeight:168, borderRadius:26, padding:18, marginBottom:14, alignItems:'center', justifyContent:'center', borderWidth:3, borderColor:'rgba(255,255,255,0.75)', borderBottomWidth:8, borderBottomColor:'rgba(0,0,0,0.35)' },
+  modalitaEmoji: { fontSize:54, textAlign:'center' },
+  modalitaNome: { color:'#FFFFFF', fontSize:21, fontWeight:'900', textAlign:'center', marginTop:6 },
+  modalitaSub: { color:'#FFFFFF', fontSize:14, fontWeight:'800', textAlign:'center', marginTop:4 },
 });
