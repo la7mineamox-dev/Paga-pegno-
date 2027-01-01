@@ -139,7 +139,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.1 — testi essenziali, Gioca dominante, più fluida.
+// Versione 0.3.2 — IA dado collegata alla funzione bright-function.
 // Home essenziale: Gioca, Giochi, Personalizza, Classifiche,
 // Impostazioni (ingranaggio in alto a destra). Tutto il resto sta
 // in 4 sezioni chiare: Serata, Sfide, Social, Premi. Ogni schermata
@@ -1352,7 +1352,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -2100,7 +2100,7 @@ export default function App() {
   // resta solo come secret sul server, mai nell'app. Se IA spenta,
   // non collegata o offline: frasi comiche locali come prima.
   const [iaDadoAttiva, setIaDadoAttiva] = useState(true);
-  const [iaSupabaseUrl, setIaSupabaseUrl] = useState('');
+  const [iaSupabaseUrl, setIaSupabaseUrl] = useState('https://mnzwheopexotmpjlwnme.supabase.co');
   const [iaChiavePubblica, setIaChiavePubblica] = useState('');
   const [iaStato, setIaStato] = useState('');
   const [iaInCorso, setIaInCorso] = useState(false);
@@ -2372,7 +2372,7 @@ export default function App() {
           }
           if (typeof data.dadoGelosoAttivo === 'boolean') setDadoGelosoAttivo(data.dadoGelosoAttivo);
           if (typeof data.iaDadoAttiva === 'boolean') setIaDadoAttiva(data.iaDadoAttiva);
-          if (typeof data.iaSupabaseUrl === 'string') setIaSupabaseUrl(data.iaSupabaseUrl.slice(0, 200));
+          if (typeof data.iaSupabaseUrl === 'string' && data.iaSupabaseUrl.trim()) setIaSupabaseUrl(data.iaSupabaseUrl.slice(0, 200));
           if (typeof data.iaChiavePubblica === 'string'
             && !data.iaChiavePubblica.startsWith('sb_secret')) {
             setIaChiavePubblica(data.iaChiavePubblica.slice(0, 300));
@@ -3333,7 +3333,7 @@ export default function App() {
     programmaRiavvioAscolto(durata);
     setTimeout(() => { ascoltoParlaRef.current = false; }, durata - 400);
   }
-  // IA vera gratis: chiama la Edge Function paga-pegno-ai su
+  // IA vera gratis: chiama la Edge Function bright-function su
   // Supabase, che parla con Gemini usando la chiave segreta solo
   // sul server. Qui viaggiano solo la frase/domanda e i nomi dei
   // giocatori, mai audio e mai registrazioni. Qualsiasi problema
@@ -3351,7 +3351,7 @@ export default function App() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const risposta = await fetch(`${base}/functions/v1/paga-pegno-ai`, {
+      const risposta = await fetch(`${base}/functions/v1/bright-function`, {
         method: 'POST',
         signal: controller.signal,
         headers: {
@@ -3395,7 +3395,7 @@ export default function App() {
       setIaStato('✅ IA vera collegata e funzionante.');
       dadoDice(frase, '🤖');
     } else {
-      setIaStato('IA non collegata o non raggiungibile: il dado usa le frasi locali. Controlla indirizzo, chiave pubblica e funzione paga-pegno-ai.');
+      setIaStato('IA non collegata o non raggiungibile: il dado usa le frasi locali. Controlla indirizzo, chiave pubblica e funzione bright-function.');
     }
   }
   function apriAreaCreatore() {
