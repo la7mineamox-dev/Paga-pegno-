@@ -139,7 +139,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 // notifiche locali comiche. 5) Voci del dado a scelta: uomo, donna,
 // bambino buffo, nonno (tono/ritmo diversi, voce umana chiara).
 // ============================================================
-// Versione 0.3.0 — riordino schermate (marker): navigazione pulita.
+// Versione 0.3.1 — testi essenziali, Gioca dominante, più fluida.
 // Home essenziale: Gioca, Giochi, Personalizza, Classifiche,
 // Impostazioni (ingranaggio in alto a destra). Tutto il resto sta
 // in 4 sezioni chiare: Serata, Sfide, Social, Premi. Ogni schermata
@@ -206,7 +206,7 @@ type Screen =
   | 'bar' | 'locali' | 'viaggio' | 'cervello' | 'impostazioni' | 'personalizza'
   | 'serata' | 'sfide' | 'social' | 'premi';
 
-// --- Navigazione 0.3.0: titoli e Indietro coerenti ovunque ---
+// --- Navigazione 0.3.1: titoli e Indietro coerenti ovunque ---
 // Ogni schermata extra appartiene a UNA sezione (Serata, Sfide,
 // Social, Premi); i giochi veri stanno in Giochi. Il bottone
 // Indietro dell'header torna sempre alla sezione della schermata.
@@ -257,46 +257,46 @@ type SezioneMenu = { id: Screen; emoji: string; nome: string; descrizione: strin
 const SEZIONI_MENU: SezioneMenu[] = [
   {
     id: 'serata', emoji: '🎉', nome: 'Serata',
-    descrizione: 'Giocatori, modalità, shot e modi di serata',
+    descrizione: 'Giocatori, shot, modi di serata',
     voci: [
-      { screen: 'mascotte', emoji: '🎲', nome: 'Dado che parla', descrizione: 'Parla col dado, anche con IA vera' },
+      { screen: 'mascotte', emoji: '🎲', nome: 'Dado che parla', descrizione: 'Parla col dado (anche IA)' },
       { screen: 'festa', emoji: '🎉', nome: 'Festa grande (20)', descrizione: 'Fino a 20 giocatori, turni rapidi' },
-      { screen: 'serata-tema', emoji: '🎭', nome: 'Serata a tema automatica', descrizione: 'Tema, giochi e obblighi scelti dall’app' },
-      { screen: 'senza-telefono', emoji: '📵', nome: 'Senza telefono', descrizione: 'Telefono in mezzo al tavolo, tutto a voce' },
-      { screen: 'coppia', emoji: '💕', nome: 'Modalità coppia', descrizione: 'Verità e obblighi dolci per due' },
+      { screen: 'serata-tema', emoji: '🎭', nome: 'Serata a tema', descrizione: 'Tema scelto dall’app' },
+      { screen: 'senza-telefono', emoji: '📵', nome: 'Senza telefono', descrizione: 'Tutto a voce, sul tavolo' },
+      { screen: 'coppia', emoji: '💕', nome: 'Modalità coppia', descrizione: 'Verità e obblighi dolci' },
       { screen: 'compleanno', emoji: '🎂', nome: 'Compleanno speciale', descrizione: 'Festeggiato, torta e coriandoli' },
-      { screen: 'bambini', emoji: '🧸', nome: 'Bambini e famiglia', descrizione: 'Zero alcol, obblighi e quiz dolci' },
+      { screen: 'bambini', emoji: '🧸', nome: 'Bambini e famiglia', descrizione: 'Zero alcol, giochi dolci' },
       { screen: 'bar', emoji: '🍻', nome: 'Bar e pub', descrizione: 'Tavolo contro tavolo' },
-      { screen: 'viaggio', emoji: '🚗', nome: 'Viaggio a voce', descrizione: 'Si gioca parlando, senza guardare' },
-      { screen: 'miei-obblighi', emoji: '✍️', nome: 'Obblighi vostri', descrizione: 'Obblighi creati da voi, con filtro' },
-      { screen: 'voce-comica', emoji: '🎙️', nome: 'Voce comica col nome', descrizione: 'Battute col nome, mai offensive' },
-      { screen: 'vergogna', emoji: '👑', nome: 'Ruota della vergogna', descrizione: 'Corona buffa sul perdente, solo se vuole' },
+      { screen: 'viaggio', emoji: '🚗', nome: 'Viaggio a voce', descrizione: 'Gioca parlando' },
+      { screen: 'miei-obblighi', emoji: '✍️', nome: 'Obblighi vostri', descrizione: 'Creati da voi, con filtro' },
+      { screen: 'voce-comica', emoji: '🎙️', nome: 'Voce comica', descrizione: 'Battute col nome, mai offensive' },
+      { screen: 'vergogna', emoji: '👑', nome: 'Ruota della vergogna', descrizione: 'Corona buffa, solo se vuole' },
     ],
   },
   {
     id: 'sfide', emoji: '⚔️', nome: 'Sfide',
-    descrizione: 'Sfida del giorno, torneo e sfide speciali',
+    descrizione: 'Sfida del giorno e torneo',
     voci: [
-      { screen: 'sfida-giornaliera', emoji: '🌅', nome: 'Sfida del giorno', descrizione: 'Una missione al giorno, punti Lega' },
+      { screen: 'sfida-giornaliera', emoji: '🌅', nome: 'Sfida del giorno', descrizione: '1 missione al giorno' },
       { screen: 'torneo', emoji: '🏆', nome: 'Torneo settimanale', descrizione: 'Corona e 1 mese Premium gratis' },
-      { screen: 'sfida-1vs1', emoji: '⚔️', nome: 'Sfida 1 contro 1', descrizione: 'Stessa lingua, locale o online' },
+      { screen: 'sfida-1vs1', emoji: '⚔️', nome: 'Sfida 1 contro 1', descrizione: 'Locale o online' },
       { screen: 'cervello', emoji: '🧠', nome: 'Allenamento cervello', descrizione: 'Quiz e memoria ogni giorno' },
       { screen: 'obbligo-mondiale', emoji: '🌍', nome: 'Obbligo del giorno', descrizione: 'Lo stesso per tutti, oggi' },
       { screen: 'obbligo-segreto', emoji: '🕵️', nome: 'Obbligo segreto', descrizione: 'Uno lo vede, gli altri indovinano' },
-      { screen: 'verita-estrema', emoji: '🚀', nome: 'Verità estrema', descrizione: 'Livelli Leggero, Folle, Follissimo' },
+      { screen: 'verita-estrema', emoji: '🚀', nome: 'Verità estrema', descrizione: 'Leggero · Folle · Follissimo' },
     ],
   },
   {
     id: 'social', emoji: '👥', nome: 'Social',
-    descrizione: 'Amici, online, squadre e classifiche di gruppo',
+    descrizione: 'Amici, online, squadre',
     voci: [
-      { screen: 'amici', emoji: '👥', nome: 'Amici e inviti', descrizione: 'Inviti con codice e notifiche' },
-      { screen: 'online', emoji: '🌍', nome: 'Online', descrizione: 'Partite con chi parla la tua lingua' },
+      { screen: 'amici', emoji: '👥', nome: 'Amici e inviti', descrizione: 'Codice invito e notifiche' },
+      { screen: 'online', emoji: '🌍', nome: 'Online', descrizione: 'Chi parla la tua lingua' },
       { screen: 'squadre', emoji: '🤝', nome: 'Coppie e squadre', descrizione: '2 contro 2 e squadre più grandi' },
-      { screen: 'citta', emoji: '🏙️', nome: 'Città contro città', descrizione: 'Punti e classifica della tua città' },
-      { screen: 'famiglie', emoji: '🏠', nome: 'Classifica famiglie', descrizione: 'I punti fanno salire la famiglia' },
-      { screen: 'locali', emoji: '🏪', nome: 'Classifica locali e bar', descrizione: 'I locali più forti della città' },
-      { screen: 'video', emoji: '🎵', nome: 'Video TikTok (a scelta)', descrizione: 'Solo se vuoi tu, mai obbligatorio' },
+      { screen: 'citta', emoji: '🏙️', nome: 'Città contro città', descrizione: 'Classifica della tua città' },
+      { screen: 'famiglie', emoji: '🏠', nome: 'Classifica famiglie', descrizione: 'Punti di famiglia' },
+      { screen: 'locali', emoji: '🏪', nome: 'Classifica locali', descrizione: 'Locali più forti in città' },
+      { screen: 'video', emoji: '🎵', nome: 'Video TikTok', descrizione: 'Solo se vuoi. Mai obbligatorio' },
       { screen: 'profilo', emoji: '🪪', nome: 'Profilo', descrizione: 'Foto, bio, città, medaglie' },
       { screen: 'account', emoji: '👤', nome: 'Account', descrizione: 'Facebook, Instagram, TikTok o email' },
     ],
@@ -305,9 +305,9 @@ const SEZIONI_MENU: SezioneMenu[] = [
     id: 'premi', emoji: '🎁', nome: 'Premi',
     descrizione: 'Premi di oggi, medaglie e Premium',
     voci: [
-      { screen: 'ruota-premi', emoji: '🎡', nome: 'Ruota premi giornaliera', descrizione: 'Un tiro gratis al giorno' },
-      { screen: 'medaglie', emoji: '🏅', nome: 'Medaglie', descrizione: 'Traguardi di vittorie, acqua e tornei' },
-      { screen: 'premium', emoji: '💎', nome: 'Premium', descrizione: 'Prova gratis 3 giorni, niente pubblicità' },
+      { screen: 'ruota-premi', emoji: '🎡', nome: 'Ruota premi', descrizione: '1 tiro gratis al giorno' },
+      { screen: 'medaglie', emoji: '🏅', nome: 'Medaglie', descrizione: 'Vittorie, acqua, tornei' },
+      { screen: 'premium', emoji: '💎', nome: 'Premium', descrizione: '3 giorni gratis, no pubblicità' },
     ],
   },
 ];
@@ -989,11 +989,11 @@ const RISATE_MASCOTTE = [
 
 // --- Tutorial breve: 5 passi, circa 30 secondi, saltabile ---
 const PASSI_TUTORIAL = [
-  { emoji: '🎲', titolo: 'Benvenuto in Paga Pegno!', testo: 'Giochi da tavola con gli amici: chi perde fa l’obbligo deciso dall’app, con voce comica e coriandoli.' },
-  { emoji: '👥', titolo: '1. Aggiungi i giocatori', testo: 'In Casa scrivi i nomi, scegli foto o avatar, bio, città e lingua. Ognuno sceglie se beve o non beve e le allergie.' },
-  { emoji: '🎮', titolo: '2. Scegli il gioco', testo: 'In Giochi trovi Tris, Forza 4, Quiz, Ruota e tanti altri. Cerca per nome e segna i preferiti con la stella ⭐.' },
-  { emoji: '🎡', titolo: '3. Chi perde paga pegno', testo: 'La ruota decide l’obbligo e la voce comica lo annuncia col nome. Chi non può bere lo shot sceglie: obbligo oppure 3 bicchieri grandi d’acqua.' },
-  { emoji: '🏆', titolo: '4. Trofei e classifiche', testo: 'Campione d’acqua, Re degli shot con acqua e pausa, Lega, torneo settimanale con un mese Premium gratis. Ora tocca Gioca subito!' },
+  { emoji: '🎲', titolo: 'Benvenuto in Paga Pegno!', testo: 'Chi perde paga pegno: obbligo deciso dall’app.' },
+  { emoji: '👥', titolo: '1. Aggiungi i giocatori', testo: 'In Serata: nomi, beve/non beve, allergie.' },
+  { emoji: '🎮', titolo: '2. Scegli il gioco', testo: 'Tocca Gioca, o scegli in Giochi. ⭐ = preferiti.' },
+  { emoji: '🎡', titolo: '3. Chi perde paga pegno', testo: 'Chi non può bere lo shot sceglie: obbligo o 3 bicchieri d’acqua.' },
+  { emoji: '🏆', titolo: '4. Trofei e classifiche', testo: 'Trofeo acqua, Lega e premi. Ora: Gioca!' },
 ];
 
 // --- 2) Verità o Obbligo estrema: livelli sicuri, mai pericolosi ---
@@ -1352,7 +1352,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 
 // Punti classifiche: vittoria, obbligo fatto, acqua e torneo.
 // MAI punti per bere più shot: lo shot non dà punti a nessuno.
@@ -1558,7 +1558,7 @@ function nuovoGiocatore(name: string, indice = 0): Player {
 }
 
 // Foto profilo tonda, oppure avatar emoji sul colore scelto.
-function AvatarGiocatore({
+const AvatarGiocatore = React.memo(function AvatarGiocatore({
   photo, emoji, colore, size = 54,
 }: {
   photo?: string; emoji?: string; colore?: string; size?: number;
@@ -1586,7 +1586,7 @@ function AvatarGiocatore({
       <Text style={{ fontSize: Math.round(size * 0.52) }}>{emoji || '😀'}</Text>
     </View>
   );
-}
+});
 
 function avatarDi(p: Player, size = 54) {
   return (
@@ -1597,7 +1597,7 @@ function avatarDi(p: Player, size = 54) {
 // Dado vivo: cubo con occhi veri che guardano in giro, palpebre che
 // sbattono, guance e bocca che cambia con l'umore (ride, festa,
 // grintoso, dorme). Guarda chi tocca e reagisce come un personaggio.
-function DadoVivo({ size = 90, faccia = '😄', urgente = false }: {
+const DadoVivo = React.memo(function DadoVivo({ size = 90, faccia = '😄', urgente = false }: {
   size?: number; faccia?: string; urgente?: boolean;
 }) {
   const sguardo = useRef(new Animated.Value(0)).current;
@@ -1609,11 +1609,12 @@ function DadoVivo({ size = 90, faccia = '😄', urgente = false }: {
       Animated.timing(sguardo, { toValue: 0, duration: 900, useNativeDriver: true }),
     ]));
     loop.start();
+    let riapri: ReturnType<typeof setTimeout> | undefined;
     const battito = setInterval(() => {
       setPalpebre(true);
-      setTimeout(() => setPalpebre(false), 140);
+      riapri = setTimeout(() => setPalpebre(false), 140);
     }, 2800);
-    return () => { loop.stop(); clearInterval(battito); };
+    return () => { loop.stop(); clearInterval(battito); if (riapri) clearTimeout(riapri); };
   }, [sguardo]);
   const grintoso = urgente || faccia === '😤';
   const festa = ['🏆', '🎉', '🎁', '🤣', '😂'].includes(faccia);
@@ -1675,7 +1676,7 @@ function DadoVivo({ size = 90, faccia = '😄', urgente = false }: {
       <Text style={{ position: 'absolute', bottom: size * 0.03, fontSize: size * 0.17 }}>{faccia}</Text>
     </View>
   );
-}
+});
 
 // Bottone colorato con gradiente simulato (due toni) ed effetto pressione.
 function Bottone({
@@ -1686,6 +1687,9 @@ function Bottone({
   return (
     <Pressable
       onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={testo}
       style={({ pressed }) => [
         styles.btn,
         piccolo && styles.btnPiccolo,
@@ -1950,7 +1954,6 @@ export default function App() {
   >([]);
 
   // Animazioni
-  const headerPulse = useRef(new Animated.Value(1)).current;
   const wheelRot = useRef(new Animated.Value(0)).current;
   const wheelDeg = useRef(0);
   const [wheelSpinning, setWheelSpinning] = useState(false);
@@ -1961,19 +1964,10 @@ export default function App() {
     return () => clearInterval(tick);
   }, []);
 
+  // Mascotte animata: saltella solo dove si vede (Home / Dado che parla),
+  // così nelle altre schermate non gira nessuna animazione inutile.
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(headerPulse, { toValue: 1.04, duration: 900, useNativeDriver: true }),
-        Animated.timing(headerPulse, { toValue: 1, duration: 900, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, []);
-
-  // Mascotte animata: saltella sempre, come un personaggio vivo.
-  useEffect(() => {
+    if (screen !== 'casa' && screen !== 'mascotte') return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(mascotBounce, { toValue: -14, duration: 420, useNativeDriver: true }),
@@ -1982,7 +1976,7 @@ export default function App() {
     );
     loop.start();
     return () => loop.stop();
-  }, []);
+  }, [screen]);
 
   // Tris
   const [tris, setTris] = useState<string[]>(Array(9).fill(''));
@@ -2059,7 +2053,7 @@ export default function App() {
   // giocatori e richiami "Dai, sbrigati!" se uno è lento. Interruttore
   // salvato sul telefono; ogni tocco azzera il timer di inattività.
   const [dadoParlanteAttivo, setDadoParlanteAttivo] = useState(true);
-  const [dadoMsg, setDadoMsg] = useState('Ciao a tutti! Io sono il dado parlante: chi perde paga pegno, e io commento tutto!');
+  const [dadoMsg, setDadoMsg] = useState('Ciao! Chi perde paga pegno, io commento tutto! 🎲');
   const [dadoFace, setDadoFace] = useState('😄');
   const [dadoUrgente, setDadoUrgente] = useState(false);
   const [attivitaTick, setAttivitaTick] = useState(0);
@@ -3548,7 +3542,7 @@ export default function App() {
     if (ascoltoVuoleRef.current) { spegniAscolto(); return; }
     Alert.alert(
       '🎙️ Il dado ascolta la conversazione?',
-      'Solo se siete TUTTI d’accordo. Il microfono resta acceso con una spia rossa sempre visibile e il dado commenta ogni tanto, con calma e battute comiche, a volte chiamando un giocatore per nome per prenderlo in giro in modo divertente, mai offensivo.\n\nNessuna registrazione audio viene salvata. Se l’IA del dado è accesa e collegata, solo la frase trascritta nel momento in cui commenta viene mandata al server IA per inventare la battuta; nessuna parola resta salvata nell’app. Potete spegnerlo subito in qualsiasi momento col bottone rosso.',
+      'Solo se siete TUTTI d’accordo. Spia rossa sempre visibile, il dado commenta ogni tanto (mai offensivo).\n\nNessuna registrazione salvata. Con IA collegata, solo la frase del momento va al server IA; nessuna parola resta salvata. Spegnimento immediato col bottone rosso.',
       [
         { text: 'No, senza microfono', style: 'cancel' },
         {
@@ -3664,7 +3658,7 @@ export default function App() {
     }
     Alert.alert(
       '🎙️ Parla col dado?',
-      'Il microfono si accende solo per sentire la tua domanda e si spegne subito dopo. Nessuna registrazione audio salvata. Se l’IA del dado è accesa e collegata, solo la domanda trascritta viene mandata al server IA per la risposta.',
+      'Microfono solo per la tua domanda, poi si spegne. Nessuna registrazione salvata. Con IA collegata, solo la domanda trascritta va al server IA.',
       [
         { text: 'No, scrivo la domanda', style: 'cancel' },
         {
@@ -5139,7 +5133,7 @@ export default function App() {
       <Bottone testo="🔊 Ascolta a voce" colori={['#0277BD', '#01579B']} onPress={() => parla(obbligo)} piccolo />
       <Bottone testo="🎵 Video TikTok (solo se vuoi tu)" colori={['#263238', '#000000']} piccolo
         onPress={() => setScreen('video')} />
-      <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Il video è sempre a scelta: mai obbligatorio per giocare o pagare il pegno.</Text>
+      <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>🎵 Video solo a scelta tua. Mai obbligatorio.</Text>
       <Bottone testo="👑 Ruota della vergogna" colori={['#FF8F00', '#E65100']} piccolo
         onPress={() => {
           if (obbligoPerId) setVergognaId(obbligoPerId);
@@ -5168,23 +5162,21 @@ export default function App() {
     <View style={styles.noAds}>
       <Text style={styles.noAdsText}>
         {premioCampioneAttivo
-          ? '👑💎 Mese Premium gratis del campione attivo: niente pubblicità tra le partite!'
-          : '💎 Prova Premium attiva: niente pubblicità tra le partite!'}{' '}
+          ? '👑💎 Mese Premium gratis attivo: niente pubblicità!'
+          : '💎 Premium attivo: niente pubblicità!'}{' '}
         {giorniRimasti === 1 ? 'Resta 1 giorno.' : `Restano ${giorniRimasti} giorni.`}
       </Text>
     </View>
   ) : (
-    <Pressable style={styles.adPlaceholder} onPress={() => setScreen('premium')}>
+    <Pressable style={styles.adPlaceholder} onPress={() => setScreen('premium')} accessibilityRole="button" accessibilityLabel="Premium: 3 giorni gratis, poi 2,99 euro al mese, niente pubblicità">
       <Text style={styles.adTitle}>📺 Spazio pubblicità</Text>
       <Text style={styles.adText}>
-        Qui, nella versione gratis su Google Play, passerà una pubblicità tra una partita e
-        l’altra. Ora è solo un segnaposto: nessuna pubblicità vera. Tocca per provare Premium
-        gratis 3 giorni, poi 2,99 €/mese senza pubblicità.
+Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mese.
       </Text>
     </Pressable>
   );
 
-  // --- Navigazione 0.3.0: Gioca = partita veloce a un gioco a caso,
+  // --- Navigazione 0.3.1: Gioca = partita veloce a un gioco a caso,
   // Giochi = scegli tu. Riga menu unica per Home e sezioni. ---
   const premiPronti = forzieriHome.filter((f) => f.pronto).length;
   function giocaVeloce() {
@@ -5200,8 +5192,9 @@ export default function App() {
     <Pressable
       key={nome}
       style={({ pressed }) => [styles.menuRiga, notteAttiva && styles.menuRigaNotte,
-        { transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+        { transform: [{ scale: pressed ? 0.98 : 1 }], opacity: pressed ? 0.9 : 1 }]}
       onPress={onPress}
+      hitSlop={4}
       accessibilityLabel={nome}
       accessibilityRole="button"
     >
@@ -5229,7 +5222,7 @@ export default function App() {
       style={[styles.root, { backgroundColor: notteAttiva ? '#12122B' : sfondoApp.root }]}
       onTouchStart={registraAttivita}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <StatusBar style="light" />
         {screen === 'casa' ? (
           <View>
@@ -5309,19 +5302,19 @@ export default function App() {
 
         {screen === 'casa' && (
           <View>
-            {/* Home essenziale 0.3.0: dado, Gioca, le 4 cose principali
+            {/* Home essenziale 0.3.1: dado, Gioca, le 4 cose principali
                 e le 4 sezioni. Nient'altro: il resto vive nelle sezioni. */}
             <View style={[styles.gameScene, notteAttiva && styles.gameSceneNotte]}>
               <Text style={styles.gameStars}>✨ ⭐ ✨ 🎈 ✨ ⭐ ✨</Text>
               <Pressable style={styles.homeDiceCol} onPress={() => setScreen('mascotte')}
                 accessibilityLabel="Parla col dado" accessibilityRole="button">
                 <Animated.View style={{ transform: [{ translateY: mascotBounce }] }}>
-                  <DadoVivo size={142} faccia={dadoFace} urgente={dadoUrgente} />
+                  <DadoVivo size={118} faccia={dadoFace} urgente={dadoUrgente} />
                 </Animated.View>
                 <View style={styles.gameDiceName}>
                   <Text style={styles.gameDiceNameText}>{mascotte.emoji} {mascotte.nome}</Text>
                 </View>
-                <Text style={styles.gameDiceBubble}>💬 {mascotMsg}</Text>
+                <Text style={styles.gameDiceBubble} numberOfLines={2}>💬 {mascotMsg}</Text>
               </Pressable>
               <View style={styles.gameLeagueBar}>
                 <Text style={styles.gameLeagueText}>
@@ -5337,7 +5330,7 @@ export default function App() {
 
             <Pressable
               style={({ pressed }) => [styles.gameBigBtn, styles.gameBtnBlue, styles.homeGioca,
-                { transform: [{ scale: pressed ? 0.97 : 1 }] }]}
+                { transform: [{ scale: pressed ? 0.97 : 1 }], opacity: pressed ? 0.92 : 1 }]}
               onPress={giocaVeloce}
               accessibilityLabel="Gioca subito, gioco a caso"
               accessibilityRole="button"
@@ -5345,22 +5338,22 @@ export default function App() {
               <Text style={styles.gameBigBtnEmoji}>🎲</Text>
               <View style={styles.flex}>
                 <Text style={styles.gameBigBtnTitle}>Gioca</Text>
-                <Text style={styles.gameBigBtnSub}>Partita veloce: gioco a caso, chi perde paga pegno</Text>
+                <Text style={styles.gameBigBtnSub}>Gioco a caso · chi perde paga</Text>
               </View>
               <Text style={styles.gameBigBtnArrow}>▶️</Text>
             </Pressable>
 
             <View style={styles.homeGrid}>
               {([
-                ['giochi', '🎮', 'Giochi', `${GIOCHI.length} giochi da tavola`],
+                ['giochi', '🎮', 'Giochi', `${GIOCHI.length} giochi`],
                 ['personalizza', '🎨', 'Personalizza', 'Dadi e Sfondi'],
-                ['classifica', '🏆', 'Classifiche', 'Punti e trofeo acqua'],
-                ['impostazioni', '⚙️', 'Impostazioni', 'SÌ / NO, semplice'],
+                ['classifica', '🏆', 'Classifiche', 'Punti e acqua'],
+                ['impostazioni', '⚙️', 'Impostazioni', 'SÌ / NO'],
               ] as [Screen, string, string, string][]).map(([dest, emoji, nome, sotto]) => (
                 <Pressable
                   key={dest}
                   style={({ pressed }) => [styles.homeTile, notteAttiva && styles.menuRigaNotte,
-                    { transform: [{ scale: pressed ? 0.96 : 1 }] }]}
+                    { transform: [{ scale: pressed ? 0.96 : 1 }], opacity: pressed ? 0.9 : 1 }]}
                   onPress={() => setScreen(dest)}
                   accessibilityLabel={nome}
                   accessibilityRole="button"
@@ -5383,8 +5376,7 @@ export default function App() {
         {screen === 'serata' && (
           <View>
             <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-              Prima prepara la serata: modalità, giocatori con beve/non beve e allergie,
-              shot e penitenza. Poi scegli il modo di serata.
+Modalità, giocatori, shot. Poi scegli il modo.
             </Text>
             <View style={[styles.card, notteAttiva && styles.cardNotte]}>
               <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>Modalità</Text>
@@ -5402,7 +5394,7 @@ export default function App() {
                     if (v && players.some(minorenneConData)) {
                       Alert.alert(
                         'Modalità alcol solo 18+',
-                        'Un giocatore presente ha la data di nascita nel profilo e risulta sotto i 18 anni: la modalità con alcol resta spenta.',
+                        'Un giocatore è sotto i 18 anni: alcol spento.',
                       );
                       return;
                     }
@@ -5412,9 +5404,7 @@ export default function App() {
                 />
               </View>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                Massimo {MAX_SHOT} shot a serata. Nessun premio in altri shot. Chi non può bere lo
-                shot sceglie la penitenza: obbligo dell’app oppure 3 bicchieri grandi d’acqua.
-                Chi ha bevuto di più viene frenato con acqua e pause.
+Max {MAX_SHOT} shot. Nessun premio in shot. Chi non può bere sceglie: obbligo o 3 bicchieri d’acqua. Chi ha bevuto di più: acqua e pausa.
               </Text>
             </View>
 
@@ -5444,7 +5434,7 @@ export default function App() {
                       </View>
                     </View>
                   </Pressable>
-                  <Text style={styles.chatLabel}>Foto profilo e bio di {p.name}</Text>
+                  <Text style={styles.chatLabel}>Foto e bio di {p.name}</Text>
                   <View style={styles.row}>
                     <Bottone testo="📷 Scegli foto profilo" colori={['#039BE5', '#01579B']} piccolo
                       onPress={() => scegliFotoProfilo(p)} />
@@ -5453,7 +5443,7 @@ export default function App() {
                         onPress={() => aggiorna(p.id, { photo: '' })} />
                     )}
                   </View>
-                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Oppure avatar emoji e colore (si vede se non c’è la foto):</Text>
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Oppure avatar emoji e colore:</Text>
                   <View style={styles.row}>
                     {AVATAR_EMOJI.map((e) => (
                       <Pressable
@@ -5486,9 +5476,9 @@ export default function App() {
                     onChangeText={(t) => aggiorna(p.id, { bio: t.slice(0, BIO_MAX) })}
                   />
                   <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                    Foto e bio restano solo su questo telefono finché non colleghiamo l’online.
+                    Foto e bio: solo su questo telefono.
                   </Text>
-                  <Text style={styles.chatLabel}>🌍 Lingua di {p.name} per le partite online</Text>
+                  <Text style={styles.chatLabel}>🌍 Lingua di {p.name} (online)</Text>
                   <View style={styles.row}>
                     {LINGUE.map((l) => (
                       <Pressable
@@ -5541,7 +5531,7 @@ export default function App() {
               <Text style={[styles.text, notteAttiva && styles.testoNotte]}>Giocatore scelto: {selected ? selected.name : '-'}</Text>
               {!!daFrenare && (
                 <Text style={styles.freno}>
-                  💧 {selected?.name} ha bevuto più degli altri: livelli da pareggiare con acqua e pausa.
+                  💧 {selected?.name} ha bevuto di più: acqua e pausa.
                 </Text>
               )}
               <Bottone testo="🥃 Beve lo shot" colori={['#E53935', '#B71C1C']} onPress={daiShot} />
@@ -5559,7 +5549,7 @@ export default function App() {
         {screen === 'sfide' && (
           <View>
             <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-              Una sfida alla volta: punti Lega veri, mai punti per bere.
+              Punti Lega veri. Mai punti per bere.
             </Text>
             {vociSezione('sfide')}
           </View>
@@ -5568,7 +5558,7 @@ export default function App() {
         {screen === 'social' && (
           <View>
             <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-              Amici, online e gruppi: tutto in un posto solo.
+              Amici, online e gruppi.
             </Text>
             {vociSezione('social')}
           </View>
@@ -5606,7 +5596,7 @@ export default function App() {
         {screen === 'impostazioni' && (
           <View>
             <Text style={styles.impostazioniSottotitolo}>
-              Semplice come sul telefono: tocca SÌ o NO a destra. Le altre scelte si aprono solo se le tocchi.
+              Tocca SÌ o NO. Altre scelte: tocca la riga.
             </Text>
             <Text style={styles.impostazioniNota}>Paga Pegno! · Versione {APP_VERSION}</Text>
 
@@ -5689,7 +5679,7 @@ export default function App() {
                     if (v && players.some(minorenneConData)) {
                       Alert.alert(
                         'Modalità alcol solo 18+',
-                        'Un giocatore presente ha la data di nascita nel profilo e risulta sotto i 18 anni: la modalità con alcol resta spenta.',
+                        'Un giocatore è sotto i 18 anni: alcol spento.',
                       );
                       return;
                     }
@@ -5709,7 +5699,7 @@ export default function App() {
                 />
               </RigaImpostazione>
               <Text style={styles.impostazioniNota}>
-                Massimo {MAX_SHOT} shot a serata, nessun premio in altri shot, allergie e scelta di non bere sempre rispettate.
+                Max {MAX_SHOT} shot. Nessun premio in shot. Allergie e no-alcol sempre rispettati.
                 Chat: avviso 1/3, 2/3, al 3/3 ban. Sblocco solo dall’host.
               </Text>
             </GruppoImpostazioni>
@@ -5857,9 +5847,9 @@ export default function App() {
         {screen === 'giochi' && (
           <View>
             <Text style={[styles.sectionTitle, notteAttiva && styles.titoloNotte]}>Scegli il gioco 🎮</Text>
-            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Chi perde fa l’obbligo deciso dall’app, con voce comica e coriandoli!</Text>
+            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Chi perde paga pegno! 🎡</Text>
             <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🔎 Cerca gioco e preferiti ⭐</Text>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🔎 Cerca o preferiti ⭐</Text>
               <TextInput
                 style={[styles.input, notteAttiva && styles.inputNotte]}
                 value={gameSearch}
@@ -5883,7 +5873,7 @@ export default function App() {
                 )}
               </View>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                Tocca la stella sopra un gioco per salvarlo nei preferiti: restano salvati sul telefono.
+                ⭐ sopra un gioco = preferito, salvato sul telefono.
               </Text>
             </View>
             {spazioPubblicita}
@@ -5891,7 +5881,7 @@ export default function App() {
               <View style={[styles.card, notteAttiva && styles.cardNotte]}>
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
                   {onlyFavorites && !favoriteGames.length
-                    ? '⭐ Non hai ancora giochi preferiti: tocca la stella sopra un gioco per salvarlo qui.'
+                    ? '⭐ Nessun preferito: tocca la stella su un gioco.'
                     : `🔎 Nessun gioco trovato per “${gameSearch}”. Prova un altro nome.`}
                 </Text>
                 <Bottone testo="🎮 Mostra tutti i giochi" colori={['#43A047', '#1B5E20']} piccolo
@@ -6836,7 +6826,7 @@ export default function App() {
                 onValueChange={(v) => {
                   setDadoParlanteAttivo(v);
                   if (v) {
-                    setDadoMsg('Eccomi! Ora parlo io: commento vittorie, sconfitte, obblighi, chat e regali, e se uno è lento gli dico: dai, sbrigati!');
+                    setDadoMsg('Eccomi! Commento tutto. Se uno è lento: dai, sbrigati!');
                     setDadoFace('😄');
                     parla('Eccomi! Ora parlo io! Se uno ci mette troppo, gli dico: dai, sbrigati!');
                   } else {
@@ -6859,7 +6849,7 @@ export default function App() {
                 onPress={() => {
                   const chi = selected || players[0];
                   dadoDice(
-                    `Ciao ${chi ? chi.name : 'campione'}! Io sono il dado. Parlo come una persona vera, vero? Dai, giochiamo… e chi perde, paga pegno!`,
+                    `Ciao ${chi ? chi.name : 'campione'}! Dai, giochiamo: chi perde paga pegno!`,
                     '😄',
                   );
                 }} />
@@ -6882,26 +6872,15 @@ export default function App() {
                 }} />
             </View>
             <View style={[styles.card, notteAttiva && styles.cardNotte]}>
-              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎙️ Il dado ascolta e commenta con calma</Text>
+              <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🎙️ Il dado ascolta (consenso di tutti)</Text>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                Se siete tutti d’accordo, il dado ascolta la vostra
-                conversazione e commenta solo ogni tanto, con molta
-                calma senza disturbare: battute sempre comiche, voce
-                umana chiara, e ogni tanto tira fuori il nome di un
-                giocatore per prenderlo in giro in modo divertente,
-                mai offensivo. Così nessuno si annoia.
+Solo col consenso di tutti: ascolta e commenta ogni tanto, con calma. Battute comiche, mai offensive.
               </Text>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                🔒 Privacy chiara: microfono solo col vostro consenso,
-                spia rossa sempre visibile in alto, spegnimento
-                immediato col bottone rosso, nessuna registrazione
-                salvata e nessuna parola salvata in memoria.
+🔒 Spia rossa sempre visibile. Spegnimento immediato. Nessuna registrazione o parola salvata.
               </Text>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                😤 Con chi non collabora (è lento, rifiuta o fa finta
-                di niente) il dado diventa un pochino aggressivo e
-                grintoso, ma sempre comico: mai insulti, mai offese
-                vere, mai umiliare nessuno.
+😤 Con chi non collabora: un po’ grintoso, sempre comico. Mai insulti.
               </Text>
               <Bottone testo="😤 Prova: dado grintoso con chi non collabora"
                 colori={['#D84315', '#BF360C']} piccolo
@@ -6937,10 +6916,7 @@ export default function App() {
             <View style={[styles.card, notteAttiva && styles.cardNotte]}>
               <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>👀 Il dado vivo: occhi e bocca veri</Text>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                Il dado guarda in giro, sbatte le palpebre, ride quando
-                qualcuno vince o paga pegno, e fa la faccia grintosa
-                buffa con chi non collabora. Lo vedi in alto in tutta
-                l’app e qui in grande.
+Guarda, sbatte le palpebre, ride e fa il grintoso buffo.
               </Text>
               <View style={styles.row}>
                 <Bottone testo="😂 Faccelo ridere" colori={['#D81B60', '#880E4F']} piccolo
@@ -6954,9 +6930,7 @@ export default function App() {
             <View style={[styles.card, notteAttiva && styles.cardNotte]}>
               <Text style={[styles.cardTitle, notteAttiva && styles.titoloNotte]}>🗣️ Voci del dado a scelta</Text>
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                Scegli la voce del dado: uomo, donna, bambino buffo o
-                nonno. Tono e ritmo cambiano, la voce resta umana,
-                chiara e comica. Tocca una voce per provarla subito.
+Tocca una voce per provarla subito.
               </Text>
               <View style={styles.row}>
                 {VOCI_DADO.map((v) => (
@@ -7803,7 +7777,7 @@ export default function App() {
                         onPress={() =>
                           Alert.alert(
                             '🌍 Online quasi pronto',
-                            'Per entrare nelle stanze vere servono server gratuito e account email: è il prossimo passo, gratis.',
+                            'Stanze vere: servono server e account email. Prossimo passo, gratis.',
                           )
                         }
                       />
@@ -8177,7 +8151,7 @@ export default function App() {
                 <Bottone testo="🌍 Mondiale: in arrivo con l’online" colori={['#78909C', '#455A64']}
                   onPress={() => Alert.alert(
                     'Classifica mondiale',
-                    'Si attiva con account email e server gratuito, il prossimo passo dopo la prova con gli amici. Il tuo punteggio Lega è già pronto da inviare.',
+                    'Si attiva con account e server gratuito. I tuoi punti Lega sono pronti.',
                   )} />
               </View>
             )}
@@ -8242,7 +8216,7 @@ export default function App() {
                         onPress={() => aggiorna(selected.id, { photo: '' })} />
                     )}
                   </View>
-                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Oppure avatar emoji e colore (si vede se non c’è la foto):</Text>
+                  <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Oppure avatar emoji e colore:</Text>
                   <View style={styles.row}>
                     {AVATAR_EMOJI.map((e) => (
                       <Pressable key={e}
@@ -8270,7 +8244,7 @@ export default function App() {
                     value={selected.bio} maxLength={BIO_MAX}
                     onChangeText={(t) => aggiorna(selected.id, { bio: t.slice(0, BIO_MAX) })} />
                   <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-                    Foto e bio restano solo su questo telefono finché non colleghiamo l’online.
+                    Foto e bio: solo su questo telefono.
                   </Text>
                 </View>
 
@@ -8894,7 +8868,7 @@ export default function App() {
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                 {stiliSbloccati
                   ? 'Sbloccati: tocca uno stile e i dadi cambiano subito in partita.'
-                  : '🔒 Gli stili speciali si sbloccano da campione settimanale o con Premium attivo. Il Classico è gratis per tutti.'}
+                  : '🔒 Stili speciali: campione o Premium. Classico gratis.'}
               </Text>
               <View style={styles.row}>
                 {STILI_DADI.map((stile) => {
@@ -8924,7 +8898,7 @@ export default function App() {
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                 {stiliSbloccati
                   ? 'Sbloccati: tocca uno sfondo e tutta l’app cambia colore subito.'
-                  : '🔒 Gli sfondi speciali si sbloccano da campione settimanale o con Premium attivo. Crema party è gratis per tutti.'}
+                  : '🔒 Sfondi speciali: campione o Premium. Crema party gratis.'}
               </Text>
               <View style={styles.row}>
                 {SFONDI_APP.map((sfondo) => {
@@ -8970,7 +8944,7 @@ export default function App() {
               <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                 {premiumAttivo
                   ? 'Prova Premium: questi avatar e trofei sono esclusivi Premium.'
-                  : '🔒 Avatar e trofei esclusivi Premium: prova gratuita o mese gratis del campione per vederli a colori.'}
+                  : '🔒 Avatar e trofei Premium: prova gratis o mese del campione.'}
               </Text>
             </View>
 
@@ -8998,8 +8972,7 @@ export default function App() {
                   ))
               ) : (
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
-                  🔒 Con Premium vedi per ogni giocatore punti Lega, livello, vittorie,
-                  obblighi, acqua e tornei di stagione e serata, tutto insieme. Prova gratuita o mese gratis del campione per provarle.
+🔒 Con Premium: statistiche complete di ogni giocatore.
                 </Text>
               )}
             </View>
@@ -9007,11 +8980,11 @@ export default function App() {
         )}
 
         <Text style={styles.footer}>
-          Paga Pegno! — un telefono a turno, Online per lingua pronto: matchmaking vero con server e account Facebook, Instagram, TikTok o email, poi Google Play per tutti.
+          Paga Pegno! · Un telefono a turno 🎲
         </Text>
       </ScrollView>
 
-      {/* Niente menu basso (0.3.0): navigazione unica Home + Indietro + ingranaggio. */}
+      {/* Niente menu basso (0.3.1): navigazione unica Home + Indietro + ingranaggio. */}
       <Coriandoli burst={burst} />
 
       {/* Emoji grandi che volano sullo schermo */}
@@ -9057,7 +9030,7 @@ export default function App() {
             {PASSI_TUTORIAL.map((_, i) => (i === tutorialStep ? '🟠' : '⚪')).join(' ')}
           </Text>
           <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-            Avanza da solo ogni 6 secondi (circa 30 secondi in tutto) oppure tocca Avanti. Puoi rivederlo dalla prima schermata.
+            Avanza da solo o tocca Avanti.
           </Text>
           <View style={styles.row}>
             {tutorialStep > 0 && (
@@ -9078,8 +9051,11 @@ export default function App() {
       {/* Bottone chat sempre visibile, anche durante i giochi */}
       {!chatOpen && (
         <Pressable
-          style={({ pressed }) => [styles.chatFab, { transform: [{ scale: pressed ? 0.92 : 1 }] }]}
+          style={({ pressed }) => [styles.chatFab, { transform: [{ scale: pressed ? 0.92 : 1 }], opacity: pressed ? 0.9 : 1 }]}
           onPress={() => setChatOpen(true)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Apri la chat di partita"
         >
           <Text style={styles.chatFabText}>💬 Chat{chatMessages.length ? ` (${chatMessages.length})` : ''}</Text>
         </Pressable>
@@ -9095,13 +9071,10 @@ export default function App() {
             </Pressable>
           </View>
           <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-            Qui chattate su questo telefono durante la partita. Tra telefoni diversi la chat si
-            sincronizza quando colleghiamo online e account email.
+Chat su questo telefono, durante la partita.
           </Text>
           <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
-            🛡️ Filtro insulti e parole cattive attivo (italiano + inglese):
-            avviso 1/3, 2/3 e al terzo avviso (3/3) il giocatore viene
-            bannato dalla chat/stanza. Sblocco solo dall'host, qui sotto.
+🛡️ Niente insulti: avvisi 1/3, 2/3, al 3/3 ban. Sblocco: solo host.
           </Text>
           <Text style={styles.chatLabel}>🛡️ Filtro parole cattive</Text>
           {kidsMode ? (
@@ -9353,7 +9326,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F5F5', borderTopWidth: 1, borderTopColor: '#E0E0E0',
   },
   siNoTrack: {
-    width: 96, height: 48, borderRadius: 24, borderWidth: 3,
+    width: 100, height: 56, borderRadius: 24, borderWidth: 3,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 6,
   },
@@ -9378,7 +9351,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10, alignItems: 'center' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 6 },
   tab: {
-    backgroundColor: '#FFE0B2', borderRadius: 999, paddingVertical: 11, paddingHorizontal: 16,
+    backgroundColor: '#FFE0B2', borderRadius: 999, paddingVertical: 11, paddingHorizontal: 16, minHeight: 56, justifyContent: 'center',
     borderBottomWidth: 4, borderBottomColor: '#FFB74D',
   },
   tabActive: { backgroundColor: '#FF9800', borderBottomColor: '#E65100' },
@@ -9393,7 +9366,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 26, fontWeight: '900', color: '#6A1B9A', marginBottom: 10 },
   text: { fontSize: 18, color: '#263238', marginVertical: 4 },
-  small: { fontSize: 15, color: '#546E7A', marginVertical: 6 },
+  small: { fontSize: 15, color: '#455A64', marginVertical: 6, lineHeight: 21 },
   freno: {
     backgroundColor: '#E3F2FD', borderRadius: 12, padding: 10, fontSize: 16,
     fontWeight: '700', color: '#01579B', marginVertical: 6,
@@ -9422,10 +9395,10 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   remove: { color: '#C62828', fontSize: 15, fontWeight: '700' },
   btn: {
-    borderRadius: 18, paddingVertical: 17, paddingHorizontal: 14, alignItems: 'center',
+    borderRadius: 18, paddingVertical: 17, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minHeight: 60,
     marginVertical: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, elevation: 4,
   },
-  btnPiccolo: { paddingVertical: 12 },
+  btnPiccolo: { paddingVertical: 12, minHeight: 56 },
   btnText: { color: '#FFFFFF', fontSize: 19, fontWeight: '900', textAlign: 'center' },
   btnTextPiccolo: { fontSize: 16 },
   obbligo: {
@@ -9692,7 +9665,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
   },
   gameProfileBtn: {
-    width: 54, height: 54, borderRadius: 16, backgroundColor: '#FFFFFF',
+    width: 56, height: 56, borderRadius: 16, backgroundColor: '#FFFFFF',
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 3, borderColor: '#FFEB3B',
   },
@@ -9705,7 +9678,7 @@ const styles = StyleSheet.create({
   gameLevelBadgeText: { fontSize: 15 },
   gamePill: {
     flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#062A5E', borderRadius: 999, paddingVertical: 7,
+    backgroundColor: '#062A5E', borderRadius: 999, paddingVertical: 7, minHeight: 56,
     paddingLeft: 10, paddingRight: 5, borderWidth: 2, borderColor: '#42A5F5',
   },
   gamePillEmoji: { fontSize: 24 },
@@ -9717,11 +9690,11 @@ const styles = StyleSheet.create({
   },
   gamePlusText: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', lineHeight: 27 },
   gameGearBtn: {
-    width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center',
+    width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: '#000000',
   },
   gameScene: {
-    backgroundColor: '#1565C0', borderRadius: 30, padding: 16, marginBottom: 14,
+    backgroundColor: '#1565C0', borderRadius: 30, padding: 12, marginBottom: 12,
     borderWidth: 4, borderColor: '#42A5F5', borderBottomWidth: 12, borderBottomColor: '#0D47A1',
     overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, elevation: 9,
   },
@@ -9745,14 +9718,14 @@ const styles = StyleSheet.create({
   },
   gameBigBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    borderRadius: 22, paddingVertical: 18, paddingHorizontal: 14,
+    borderRadius: 24, paddingVertical: 20, paddingHorizontal: 16, minHeight: 92,
     borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, elevation: 7,
   },
   gameBtnBlue: { backgroundColor: '#1E88E5', borderBottomWidth: 9, borderBottomColor: '#0D47A1' },
   gameBigBtnEmoji: { fontSize: 42 },
-  gameBigBtnTitle: { color: '#FFFFFF', fontSize: 28, fontWeight: '900' },
-  gameBigBtnSub: { color: '#FFF8E1', fontSize: 15, fontWeight: '800' },
+  gameBigBtnTitle: { color: '#FFFFFF', fontSize: 34, fontWeight: '900' },
+  gameBigBtnSub: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   gameBigBtnArrow: { fontSize: 28 },
   gameLeagueBar: {
     backgroundColor: 'rgba(6,42,94,0.75)', borderRadius: 16, padding: 12, marginTop: 12,
@@ -9785,7 +9758,7 @@ const styles = StyleSheet.create({
     height: 16, borderRadius: 999, backgroundColor: '#2E7D32', marginTop: 16,
     borderTopWidth: 5, borderTopColor: '#66BB6A',
   },
-  // --- Navigazione pulita 0.3.0: header, righe menu, home essenziale ---
+  // --- Navigazione pulita 0.3.1: header, righe menu, home essenziale ---
   navHeader: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14,
     backgroundColor: '#6A1B9A', borderRadius: 22, padding: 10,
@@ -9794,13 +9767,13 @@ const styles = StyleSheet.create({
   },
   navHeaderNotte: { backgroundColor: '#1B1B3A', borderBottomColor: '#311B92' },
   navBack: {
-    backgroundColor: '#FFFFFF', borderRadius: 999, paddingVertical: 10,
+    backgroundColor: '#FFFFFF', borderRadius: 999, paddingVertical: 10, minHeight: 56, justifyContent: 'center',
     paddingHorizontal: 14, borderBottomWidth: 4, borderBottomColor: '#CE93D8',
   },
   navBackText: { fontSize: 16, fontWeight: '900', color: '#4A148C' },
   navTitle: { flex: 1, color: '#FFFFFF', fontSize: 24, fontWeight: '900', textAlign: 'center' },
   menuRiga: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 78,
     backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, marginBottom: 10,
     borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
     shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3,
@@ -9808,7 +9781,7 @@ const styles = StyleSheet.create({
   menuRigaNotte: { backgroundColor: '#1E1E42', borderColor: '#5E35B1', borderBottomColor: '#311B92' },
   menuEmoji: { fontSize: 34 },
   menuNome: { fontSize: 20, fontWeight: '900', color: '#263238' },
-  menuDescrizione: { fontSize: 14, fontWeight: '700', color: '#546E7A', marginTop: 2 },
+  menuDescrizione: { fontSize: 14, fontWeight: '700', color: '#455A64', marginTop: 2 },
   menuFreccia: { fontSize: 34, lineHeight: 36, fontWeight: '300', color: '#9E9E9E' },
   menuBadge: {
     minWidth: 28, height: 28, borderRadius: 14, backgroundColor: '#E53935',
@@ -9816,10 +9789,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center', paddingHorizontal: 5,
   },
   homeDiceCol: { alignItems: 'center' },
-  homeGioca: { marginBottom: 12 },
+  homeGioca: { marginBottom: 14 },
   homeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   homeTile: {
-    width: '48%', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16,
+    width: '48%', minHeight: 118, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16,
     marginBottom: 12, alignItems: 'center',
     borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
     shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3,
