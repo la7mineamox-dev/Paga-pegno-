@@ -1884,7 +1884,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.6.0'; // 0.6.0: redesign moderno vivace concentrato; tutti i giochi in catalogo con regole/turni/penalita.
+const APP_VERSION = '0.6.1'; // 0.6.1: redesign moderno vivace concentrato, grafica premium; tutti i giochi in catalogo con regole/turni/penalita.
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -2705,6 +2705,7 @@ const Bottone = React.memo(function Bottone({
         },
       ]}
     >
+      <View style={styles.btnGloss} />
       <Text maxFontSizeMultiplier={1.6} style={[styles.btnText, piccolo && styles.btnTextPiccolo]}>{testo}</Text>
     </Pressable>
   );
@@ -2910,6 +2911,12 @@ export default function App() {
   const [obbligoPerIds, setObbligoPerIds] = useState<string[]>([]);
   const [messaggio, setMessaggio] = useState(BATTUTE[0]);
   const [screen, setScreen] = useState<Screen>('casa');
+  // Entrata fluida schermate: fade + salita leggera, native driver.
+  const entrata = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    entrata.setValue(0);
+    Animated.timing(entrata, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [screen, entrata]);
   // 0.4.0: filtro piramide, pre-partita, partita a round, penalità.
   const [filtroHome, setFiltroHome] = useState<'family' | 'serata'>('serata');
   const [preGiocoId, setPreGiocoId] = useState<Screen>('ruota');
@@ -7388,7 +7395,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
         )}
 
         {screen === 'casa' && (
-          <View>
+          <Animated.View style={{ opacity: entrata, transform: [{ translateY: entrata.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }}>
             {/* Home a piramide 0.4.0: filtro rapido in alto, tre
                 blocchi visivi, azione immediata in evidenza. */}
             <View style={styles.filtroRow}>
@@ -7431,7 +7438,9 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                         onPress={() => apriPrePartita(g.id)}
                         accessibilityLabel={`${g.nome}, ${blocco.nome}`}
                         accessibilityRole="button">
-                        <View style={styles.homeTileIcon}><Text style={styles.homeTileEmoji}>{g.emoji}</Text></View>
+                        <View style={styles.tileGloss} /><View style={styles.tileCerchio1} /><View style={styles.tileCerchio2} />
+                        <View style={styles.tileGloss} /><View style={styles.tileCerchio1} /><View style={styles.tileCerchio2} />
+                  <View style={styles.homeTileIcon}><Text style={styles.homeTileEmoji}>{g.emoji}</Text></View>
                         <Text style={[styles.homeTileNome, styles.homeTileNomeVivo]}>{g.nome}</Text>
                         <View style={styles.homeTilePlay}><Text style={styles.homeTilePlayText}>▶ GIOCA</Text></View>
                       </Pressable>
@@ -7495,7 +7504,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               sez.emoji, sez.nome, sez.descrizione, () => setScreen(sez.id),
               sez.id === 'premi' ? premiPronti : sez.id === 'social' ? notificheNonLette : 0,
             ))}
-          </View>
+          </Animated.View>
         )}
 
         {screen === 'pre-partita' && (() => {
@@ -12202,7 +12211,7 @@ const styles = StyleSheet.create({
   remove: { color: '#C62828', fontSize: 15, fontWeight: '700' },
   btn: {
     borderRadius: 24, paddingVertical: 18, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', minHeight: 64,
-    marginVertical: 7, borderWidth: 2, borderColor: 'rgba(255,255,255,0.65)',
+    marginVertical: 7, borderWidth: 2, borderColor: 'rgba(255,255,255,0.65)', overflow: 'hidden',
     shadowColor: '#311B92', shadowOpacity: 0.28, shadowRadius: 8, elevation: 6,
   },
   btnPiccolo: { paddingVertical: 13, minHeight: 58},
@@ -12454,7 +12463,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14,
     backgroundColor: '#2A0A5E', borderRadius: 28, paddingHorizontal: 14, paddingVertical: 12,
     borderWidth: 2, borderColor: '#7C4DFF', borderBottomWidth: 7, borderBottomColor: '#FF2E88',
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
+    shadowColor: '#1A0533', shadowOpacity: 0.45, shadowRadius: 14, elevation: 10,
   },
   gameProfileBtn: {
     width: 56, height: 56, borderRadius: 16, backgroundColor: '#FFFFFF',
@@ -12599,8 +12608,24 @@ const styles = StyleSheet.create({
   homeTile: {
     width: '48%', minHeight: 138, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 28, paddingHorizontal: 12, paddingVertical: 16,
     marginBottom: 12, alignItems: 'center',
-    borderWidth: 2, borderColor: '#D1C4E9', borderBottomWidth: 8, borderBottomColor: '#7C4DFF',
-    shadowColor: '#311B92', shadowOpacity: 0.3, shadowRadius: 10, elevation: 7,
+    borderWidth: 2, borderColor: '#D1C4E9', borderBottomWidth: 8, borderBottomColor: '#7C4DFF', overflow: 'hidden',
+    shadowColor: '#311B92', shadowOpacity: 0.38, shadowRadius: 14, elevation: 9,
+  },
+  tileGloss: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: '46%',
+    backgroundColor: 'rgba(255,255,255,0.22)', borderBottomLeftRadius: 60, borderBottomRightRadius: 60,
+  },
+  tileCerchio1: {
+    position: 'absolute', top: -26, right: -18, width: 84, height: 84, borderRadius: 42,
+    backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 10, borderColor: 'rgba(255,255,255,0.14)',
+  },
+  tileCerchio2: {
+    position: 'absolute', bottom: -30, left: -20, width: 76, height: 76, borderRadius: 38,
+    backgroundColor: 'rgba(0,0,0,0.10)',
+  },
+  btnGloss: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: '48%',
+    backgroundColor: 'rgba(255,255,255,0.20)', borderBottomLeftRadius: 50, borderBottomRightRadius: 50,
   },
   homeTileIcon: {
     width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)',
