@@ -468,6 +468,15 @@ const CATALOGO_GIOCHI: GiocoCatalogo[] = [
   { id: 'torneo', emoji: '🏆', nome: 'Tornei', blocco: 'competitive', family: true, serata: true, regole: 'Eliminazione diretta: resta un solo campione.', colori: ['#F9A825', '#E65100'] },
   { id: 'sfida-1vs1', emoji: '⚔️', nome: 'Sfida 1 contro 1', blocco: 'competitive', family: true, serata: true, regole: 'Due giocatori, round rapidi, chi fa più punti vince.', colori: ['#0277BD', '#01579B'] },
   { id: 'squadre', emoji: '🤝', nome: 'Coppie e squadre', blocco: 'competitive', family: true, serata: true, regole: 'Squadre contro squadre: punti insieme.', colori: ['#6D4C41', '#3E2723'] },
+  { id: 'verita-estrema', emoji: '🚀', nome: 'Verità estrema', blocco: 'party', family: false, serata: true, regole: 'Scegli il livello e rispondi. Passa sempre possibile.', colori: ['#7B1FA2', '#311B92'] },
+  { id: 'coppia', emoji: '💕', nome: 'Modalità coppia', blocco: 'party', family: false, serata: true, regole: 'Verità e obblighi dolci per due. Passa sempre possibile.', colori: ['#EC407A', '#880E4F'] },
+  { id: 'serata-tema', emoji: '🎭', nome: 'Serata a tema', blocco: 'party', family: true, serata: true, regole: 'L’app sceglie il tema: tutti in personaggio a turno.', colori: ['#00897B', '#004D40'] },
+  { id: 'senza-telefono', emoji: '📵', nome: 'Senza telefono', blocco: 'party', family: true, serata: true, regole: 'Tutto a voce sul tavolo: chi sbaglia paga pegno.', colori: ['#455A64', '#102027'] },
+  { id: 'compleanno', emoji: '🎂', nome: 'Compleanno', blocco: 'party', family: true, serata: true, regole: 'Festeggiato al centro, sfide e coriandoli a turno.', colori: ['#F06292', '#AD1457'] },
+  { id: 'bar', emoji: '🍻', nome: 'Bar e pub', blocco: 'party', family: false, serata: true, regole: 'Tavolo contro tavolo. Alcol solo a pagamento 18+, passa sempre.', colori: ['#EF6C00', '#BF360C'] },
+  { id: 'viaggio', emoji: '🚗', nome: 'Viaggio a voce', blocco: 'mini', family: true, serata: true, regole: 'Sfide a voce in viaggio, senza guardare lo schermo.', colori: ['#039BE5', '#01579B'] },
+  { id: 'obbligo-mondiale', emoji: '🌍', nome: 'Obbligo del giorno', blocco: 'mini', family: true, serata: true, regole: 'Lo stesso obbligo per tutti oggi. Passa sempre possibile.', colori: ['#43A047', '#1B5E20'] },
+  { id: 'sfida-giornaliera', emoji: '🌅', nome: 'Sfida del giorno', blocco: 'mini', family: true, serata: true, regole: 'Una missione al giorno: completala e fai punti Lega.', colori: ['#FB8C00', '#E65100'] },
 ];
 const BLOCCHI_HOME: { id: BloccoGioco; emoji: string; nome: string; sotto: string }[] = [
   { id: 'party', emoji: '🎉', nome: 'Party Game', sotto: 'Sfide di gruppo' },
@@ -1168,7 +1177,7 @@ type SfondoApp = {
   root: string; header: string; headerBordo: string; gratis?: boolean;
 };
 const SFONDI_APP: SfondoApp[] = [
-  { id: 'crema', nome: 'Crema party', emoji: '🎉', decorazione: '🎲 🎡 🏆 🎉 🎲', root: '#FFF3E0', header: '#6A1B9A', headerBordo: '#4A148C', gratis: true },
+  { id: 'crema', nome: 'Crema party', emoji: '🎉', decorazione: '🎲 🎡 🏆 🎉 🎲', root: '#EFE6FF', header: '#2A0A5E', headerBordo: '#4A148C', gratis: true },
   { id: 'tramonto', nome: 'Tramonto', emoji: '🌅', decorazione: '🌅 🧡 🌇 ✨ 🌅', root: '#FCE4EC', header: '#AD1457', headerBordo: '#880E4F' },
   { id: 'notte-neon', nome: 'Notte neon', emoji: '🌃', decorazione: '🌃 💜 💙 ✨ 🌃', root: '#E8EAF6', header: '#1A237E', headerBordo: '#E040FB' },
   { id: 'oceano', nome: 'Oceano', emoji: '🌊', decorazione: '🌊 🐠 💧 🏝️ 🌊', root: '#E0F7FA', header: '#006064', headerBordo: '#00838F' },
@@ -1875,7 +1884,7 @@ const MAX_SHOT = 4;
 // Versione visibile in Impostazioni e nell'intestazione: serve a
 // verificare sul telefono che l'ultima build sia davvero installata.
 // Tenere allineata con app.json (version/versionCode) e package.json.
-const APP_VERSION = '0.5.0'; // 0.5.0: giochi in prima schermata; Profilo da solo in alto accanto a Impostazioni, schermate separate.
+const APP_VERSION = '0.6.0'; // 0.6.0: redesign moderno vivace concentrato; tutti i giochi in catalogo con regole/turni/penalita.
 
 // 0.4.5 modernizzazione: rete con timeout + dedupe richieste uguali
 // in volo, cache breve risposte IA identiche. Nessun log, nessun
@@ -6576,13 +6585,10 @@ export default function App() {
 
   // Giochi veri, una cosa sola: gli extra stanno nelle sezioni
   // Serata/Sfide/Social/Premi (SEZIONI_MENU), niente doppioni qui.
-  const GIOCHI: { id: Screen; emoji: string; nome: string; colori: [string, string] }[] = [
-    { id: 'dadi', emoji: '🎲', nome: 'Dadi', colori: ['#FB8C00', '#E65100'] },
-    { id: 'ruota', emoji: '🎡', nome: 'Ruota obblighi', colori: ['#8E24AA', '#4A148C'] },
-    { id: 'quiz', emoji: '❓', nome: 'Quiz', colori: ['#F9A825', '#F57F17'] },
-    { id: 'verita', emoji: '🤫', nome: 'Verità o Obbligo', colori: ['#D81B60', '#880E4F'] },
-    { id: 'reazione', emoji: '⚡', nome: 'Reazione veloce', colori: ['#5E35B1', '#311B92'] },
-  ];
+  // Tutti i giochi esistenti, un solo catalogo: Home, ricerca e
+  // preferiti vedono gli stessi giochi con regole/turni/penalità.
+  const GIOCHI: { id: Screen; emoji: string; nome: string; colori: [string, string] }[] =
+    CATALOGO_GIOCHI.map((g) => ({ id: g.id, emoji: g.emoji, nome: g.nome, colori: g.colori }));
 
   // Ricerca giochi (anche senza accenti) + solo preferiti con la stella.
   const giochiFiltrati = useMemo(() => GIOCHI
@@ -7296,8 +7302,9 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
               </Pressable>
               <View style={styles.flex}>
                 <Text style={styles.topBarTitle}>Paga Pegno!</Text>
-                <Text style={styles.topBarSub}>🎮 Giochi</Text>
+                <Text style={styles.topBarSub}>Chi perde paga pegno!</Text>
               </View>
+              <View style={styles.topBarActions}>
               <Pressable onPress={() => setScreen('profilo')} style={styles.topBarBtn}
                 accessibilityLabel="Apri il Profilo" accessibilityRole="button">
                 <Text style={styles.topBarBtnEmoji}>🪪</Text>
@@ -7308,6 +7315,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={styles.topBarBtnEmoji}>⚙️</Text>
                 <Text style={styles.topBarBtnText}>Impost.</Text>
               </Pressable>
+              </View>
             </View>
             {(ascoltoAttivo || ascoltoVuoleRef.current) && (
               <Pressable onPress={() => spegniAscolto()} style={styles.ascoltoSpia}
@@ -7324,13 +7332,14 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             <View style={[styles.navHeader, notteAttiva && styles.navHeaderNotte]}>
               <Pressable
                 style={({ pressed }) => [styles.navBack, { transform: [{ scale: pressed ? 0.95 : 1 }] }]}
-                onPress={() => setScreen(GENITORE_SCHERMATA[screen])}
-                accessibilityLabel={`Indietro a ${TITOLI_SCHERMATA[GENITORE_SCHERMATA[screen]]}`}
+                onPress={() => setScreen(partita && CATALOGO_GIOCHI.some((g) => g.id === screen) ? 'partita' : GENITORE_SCHERMATA[screen])}
+                accessibilityLabel={`Indietro a ${partita && CATALOGO_GIOCHI.some((g) => g.id === screen) ? 'Partita' : TITOLI_SCHERMATA[GENITORE_SCHERMATA[screen]]}`}
                 accessibilityRole="button"
               >
-                <Text style={styles.navBackText}>← {TITOLI_SCHERMATA[GENITORE_SCHERMATA[screen]]}</Text>
+                <Text style={styles.navBackText}>← {partita && CATALOGO_GIOCHI.some((g) => g.id === screen) ? 'Partita' : TITOLI_SCHERMATA[GENITORE_SCHERMATA[screen]]}</Text>
               </Pressable>
               <Text style={styles.navTitle} numberOfLines={1}>{TITOLI_SCHERMATA[screen]}</Text>
+              <View style={styles.topBarActions}>
               <Pressable onPress={() => setScreen('profilo')}
                 style={[styles.topBarBtn, screen === 'profilo' && styles.topBarBtnActive]}
                 accessibilityLabel="Apri il Profilo" accessibilityRole="button">
@@ -7343,6 +7352,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={styles.topBarBtnEmoji}>⚙️</Text>
                 <Text style={styles.topBarBtnText}>Impost.</Text>
               </Pressable>
+              </View>
             </View>
             {(ascoltoAttivo || ascoltoVuoleRef.current) && (
               <Pressable
@@ -7379,8 +7389,6 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
 
         {screen === 'casa' && (
           <View>
-            <Text style={[styles.sectionTitle, notteAttiva && styles.titoloNotte]}>🎮 Giochi</Text>
-            <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>Scegli un gioco. Chi perde paga pegno!</Text>
             {/* Home a piramide 0.4.0: filtro rapido in alto, tre
                 blocchi visivi, azione immediata in evidenza. */}
             <View style={styles.filtroRow}>
@@ -7404,6 +7412,8 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 </Pressable>
               ))}
             </View>
+            <Bottone testo="⚡ SFIDA RAPIDA · subito in azione" colori={['#FF2E88', '#8E24AA']}
+              onPress={giocaVeloce} />
             {BLOCCHI_HOME.map((blocco) => {
               const giochiBlocco = giochiPiramide.filter((g) => g.blocco === blocco.id);
               if (!giochiBlocco.length) return null;
@@ -7415,25 +7425,21 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                   <View style={styles.homeGrid}>
                     {giochiBlocco.map((g) => (
                       <Pressable key={g.id}
-                        style={({ pressed }) => [styles.homeTile, notteAttiva && styles.menuRigaNotte,
-                          { borderTopWidth: 8, borderTopColor: g.colori[0] },
-                          { transform: [{ scale: pressed ? 0.96 : 1 }], opacity: pressed ? 0.9 : 1 }]}
+                        style={({ pressed }) => [styles.homeTile,
+                          { backgroundColor: g.colori[0], borderColor: 'rgba(255,255,255,0.65)', borderBottomColor: g.colori[1] },
+                          { transform: [{ scale: pressed ? 0.96 : 1 }], opacity: pressed ? 0.92 : 1 }]}
                         onPress={() => apriPrePartita(g.id)}
                         accessibilityLabel={`${g.nome}, ${blocco.nome}`}
                         accessibilityRole="button">
-                        <Text style={styles.homeTileEmoji}>{g.emoji}</Text>
-                        <Text style={[styles.homeTileNome, notteAttiva && styles.testoNotte]}>{g.nome}</Text>
-                        <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>
-                          {configRemota.points.roundBase} punti · striscia 🔥
-                        </Text>
+                        <View style={styles.homeTileIcon}><Text style={styles.homeTileEmoji}>{g.emoji}</Text></View>
+                        <Text style={[styles.homeTileNome, styles.homeTileNomeVivo]}>{g.nome}</Text>
+                        <View style={styles.homeTilePlay}><Text style={styles.homeTilePlayText}>▶ GIOCA</Text></View>
                       </Pressable>
                     ))}
                   </View>
                 </View>
               );
             })}
-            <Bottone testo="⚡ SFIDA RAPIDA · subito in azione" colori={['#E53935', '#B71C1C']}
-              onPress={giocaVeloce} />
             {filtroAttivo === 'serata' ? (
               <Bottone testo="👑 Ruota della vergogna" colori={['#FF8F00', '#E65100']}
                 onPress={() => apriPrePartita('vergogna')} />
@@ -7474,15 +7480,15 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             </View>
             <View style={styles.homeGrid}>
               {([
-                ['amici','👥','Amici','Inviti e notifiche'],
-                ['negozio','🏪','Negozio','Dorsi e tabelloni'],
-                ['personalizza','🎨','Collezione','Dadi e sfondi'],
-                ['classifica','🏆','Classifica','Globale e amici'],
-              ] as [Screen,string,string,string][]).map(([dest,emoji,nome,sotto])=>(
-                <Pressable key={dest} style={[styles.homeTile, notteAttiva && styles.menuRigaNotte]} onPress={()=>setScreen(dest)} accessibilityRole="button">
-                  <Text style={styles.homeTileEmoji}>{emoji}</Text>
-                  <Text style={[styles.homeTileNome, notteAttiva && styles.testoNotte]}>{nome}</Text>
-                  <Text style={[styles.menuDescrizione, notteAttiva && styles.piccoloNotte]}>{sotto}</Text>
+                ['amici','👥','Amici','Inviti e notifiche','#039BE5'],
+                ['negozio','🏪','Negozio','Dorsi e tabelloni','#FB8C00'],
+                ['personalizza','🎨','Collezione','Dadi e sfondi','#8E24AA'],
+                ['classifica','🏆','Classifica','Globale e amici','#F9A825'],
+              ] as [Screen,string,string,string,string][]).map(([dest,emoji,nome,sotto,colore])=>(
+                <Pressable key={dest} style={[styles.homeTile, { backgroundColor: colore, borderColor: 'rgba(255,255,255,0.65)', borderBottomColor: 'rgba(0,0,0,0.35)' }]} onPress={()=>setScreen(dest)} accessibilityRole="button">
+                  <View style={styles.homeTileIcon}><Text style={styles.homeTileEmoji}>{emoji}</Text></View>
+                  <Text style={[styles.homeTileNome, styles.homeTileNomeVivo]}>{nome}</Text>
+                  <Text style={styles.homeTileSottoVivo}>{sotto}</Text>
                 </Pressable>))}
             </View>
             {SEZIONI_MENU.map((sez) => rigaMenu(
@@ -7515,6 +7521,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
                 <Text style={[styles.text, notteAttiva && styles.testoNotte]}>
                   ⭐ Vinci round: {configRemota.points.roundBase} punti x moltiplicatore striscia 🔥 (x1 → x{String(configRemota.points.streakMax).replace('.', ',')}). Sconfitta: striscia a zero.
                 </Text>
+                <Text style={[styles.text, notteAttiva && styles.testoNotte]}>1️⃣ A turno giocate il round · 2️⃣ Vinci = punti x striscia 🔥 · 3️⃣ Perdi = penalità, riscatto o passa</Text>
                 <Text style={[styles.small, notteAttiva && styles.piccoloNotte]}>
                   ⏭ Passa sempre possibile · 🙅 Rifiuti un obbligo? Riscatto lampo · 🚫 Mai punti per bere · Allergie e non beve: sempre rispettati · Max {MAX_SHOT} shot
                 </Text>
@@ -7740,7 +7747,7 @@ Segnaposto: nessuna pubblicità vera. Premium: 3 giorni gratis, poi 2,99 €/mes
             <View style={styles.homeGrid}>
               {([
                 ['mazzi','🃏','Mazzi di carte','Carte del gruppo','#1E88E5'],
-                ['giochi','🎲','Giochi di gruppo','5 giochi veri','#43A047'],
+                ['giochi','🎲','Giochi di gruppo','Tutti i giochi','#43A047'],
                 ['torneo','🏆','Tornei amichevoli','Corona settimanale','#E53935'],
               ] as [Screen,string,string,string,string][]).filter(([dest]) => !configRemota.gamesDisabled.includes(dest)).map(([dest,emoji,nome,sotto,colore])=>(
                 <Pressable key={dest} style={[styles.modalitaCard,{backgroundColor:colore}]} onPress={()=> dest === 'giochi' || dest === 'mazzi' ? setScreen(dest) : apriPrePartita(dest)} accessibilityRole="button">
@@ -12069,7 +12076,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFF3E0' },
   // Margini grandi e unici: contenuti concentrati al centro,
   // staccati da lati, alto e basso. Colonna max 560 centrata.
-  content: { paddingHorizontal: 28, paddingTop: 32, paddingBottom: 152, width: '100%', maxWidth: 560, alignSelf: 'center', },
+  content: { paddingHorizontal: 24, paddingTop: 22, paddingBottom: 120, width: '100%', maxWidth: 520, alignSelf: 'center', },
   confettiLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   gearBtnActive: { backgroundColor: '#000000', borderColor: '#FFFFFF' },
   gearText: { fontSize: 30 },
@@ -12147,19 +12154,19 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12, alignItems: 'center' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 8, gap: 10, },
   tab: {
-    backgroundColor: '#FFE0B2', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 18, minHeight: 58, justifyContent: 'center',
-    borderBottomWidth: 4, borderBottomColor: '#FFB74D',
+    backgroundColor: '#EDE7F6', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 18, minHeight: 58, justifyContent: 'center',
+    borderWidth: 2, borderColor: '#D1C4E9', borderBottomWidth: 5, borderBottomColor: '#9575CD',
   },
-  tabActive: { backgroundColor: '#FF9800', borderBottomColor: '#E65100' },
+  tabActive: { backgroundColor: '#FFCA28', borderColor: '#FF8F00', borderBottomColor: '#E65100' },
   tabText: { fontSize: 17, fontWeight: '800', color: '#4E2600' },
-  sectionTitle: { fontSize: 30, fontWeight: '900', color: '#6A1B9A', marginBottom: 10, paddingHorizontal: 4, },
+  sectionTitle: { fontSize: 29, fontWeight: '900', color: '#311B92', marginBottom: 10, paddingHorizontal: 4, },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   gridItem: { width: '47.5%'},
   card: {
-    backgroundColor: '#FFFFFF', borderRadius: 24, marginBottom: 18,
-    borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
-    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, elevation: 4,
-    paddingVertical: 22,
+    backgroundColor: '#FFFFFF', borderRadius: 28, marginBottom: 14,
+    borderWidth: 2, borderColor: '#D1C4E9', borderBottomWidth: 7, borderBottomColor: '#7C4DFF',
+    shadowColor: '#311B92', shadowOpacity: 0.18, shadowRadius: 10, elevation: 5,
+    paddingVertical: 20,
     paddingHorizontal: 18,
   },
   cardTitle: { fontSize: 26, fontWeight: '900', color: '#6A1B9A', marginBottom: 10 },
@@ -12194,8 +12201,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   remove: { color: '#C62828', fontSize: 15, fontWeight: '700' },
   btn: {
-    borderRadius: 20, paddingVertical: 18, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', minHeight: 62,
-    marginVertical: 8, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, elevation: 4,
+    borderRadius: 24, paddingVertical: 18, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center', minHeight: 64,
+    marginVertical: 7, borderWidth: 2, borderColor: 'rgba(255,255,255,0.65)',
+    shadowColor: '#311B92', shadowOpacity: 0.28, shadowRadius: 8, elevation: 6,
   },
   btnPiccolo: { paddingVertical: 13, minHeight: 58},
   btnText: { color: '#FFFFFF', fontSize: 19, fontWeight: '900', textAlign: 'center' },
@@ -12443,9 +12451,9 @@ const styles = StyleSheet.create({
 
   // --- Home stile gioco mobile (disposizione foto, grafica nostra) ---
   gameTopBar: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16,
-    backgroundColor: '#0D47A1', borderRadius: 24, paddingHorizontal: 14, paddingVertical: 14,
-    borderBottomWidth: 6, borderBottomColor: '#082F6B',
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14,
+    backgroundColor: '#2A0A5E', borderRadius: 28, paddingHorizontal: 14, paddingVertical: 12,
+    borderWidth: 2, borderColor: '#7C4DFF', borderBottomWidth: 7, borderBottomColor: '#FF2E88',
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
   },
   gameProfileBtn: {
@@ -12473,14 +12481,18 @@ const styles = StyleSheet.create({
     borderBottomWidth: 4, borderBottomColor: '#1B5E20',
   },
   gamePlusText: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', lineHeight: 27 },
-  topBarTitle: { color: '#FFFFFF', fontSize: 25, fontWeight: '900' },
-  topBarSub: { color: '#FFEB3B', fontSize: 16, fontWeight: '900', marginTop: 2 },
+  topBarTitle: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', letterSpacing: 0.3 },
+  topBarSub: { color: '#FFD54F', fontSize: 14, fontWeight: '900', marginTop: 1 },
+  topBarActions: {
+    flexDirection: 'row', gap: 6, backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 22, padding: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',
+  },
   topBarBtn: {
-    width: 68, minHeight: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: '#000000', paddingVertical: 6,
+    width: 58, minHeight: 58, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#FFCA28', paddingVertical: 5,
   },
   topBarBtnActive: { backgroundColor: '#FFEB3B' },
-  topBarBtnEmoji: { fontSize: 25, lineHeight: 29 },
+  topBarBtnEmoji: { fontSize: 23, lineHeight: 26 },
   topBarBtnText: { fontSize: 13, fontWeight: '900', color: '#263238' },
   gameGearBtn: {
     width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
@@ -12553,9 +12565,9 @@ const styles = StyleSheet.create({
   },
   // --- Navigazione pulita 0.3.1: header, righe menu, home essenziale ---
   navHeader: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 18,
-    backgroundColor: '#6A1B9A', borderRadius: 24, paddingHorizontal: 14, paddingVertical: 14,
-    borderBottomWidth: 6, borderBottomColor: '#4A148C',
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14,
+    backgroundColor: '#2A0A5E', borderRadius: 28, paddingHorizontal: 12, paddingVertical: 12,
+    borderWidth: 2, borderColor: '#7C4DFF', borderBottomWidth: 7, borderBottomColor: '#FF2E88',
     shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, elevation: 6,
   },
   navHeaderNotte: { backgroundColor: '#1B1B3A', borderBottomColor: '#311B92' },
@@ -12566,9 +12578,9 @@ const styles = StyleSheet.create({
   navBackText: { fontSize: 16, fontWeight: '900', color: '#4A148C' },
   navTitle: { flex: 1, color: '#FFFFFF', fontSize: 24, fontWeight: '900', textAlign: 'center' },
   menuRiga: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 82,
-    backgroundColor: '#FFFFFF', borderRadius: 22, paddingHorizontal: 20, paddingVertical: 18, marginBottom: 12,
-    borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 78,
+    backgroundColor: '#FFFFFF', borderRadius: 24, paddingHorizontal: 18, paddingVertical: 15, marginBottom: 10,
+    borderWidth: 2, borderColor: '#D1C4E9', borderBottomWidth: 6, borderBottomColor: '#7C4DFF',
     shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3,
   },
   menuRigaNotte: { backgroundColor: '#1E1E42', borderColor: '#5E35B1', borderBottomColor: '#311B92' },
@@ -12585,14 +12597,25 @@ const styles = StyleSheet.create({
   homeGioca: { marginBottom: 16},
   homeGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   homeTile: {
-    width: '47.5%', minHeight: 122, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 18,
-    marginBottom: 14, alignItems: 'center',
-    borderWidth: 2, borderColor: '#FFCC80', borderBottomWidth: 6, borderBottomColor: '#FFB74D',
-    shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3,
+    width: '48%', minHeight: 138, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 28, paddingHorizontal: 12, paddingVertical: 16,
+    marginBottom: 12, alignItems: 'center',
+    borderWidth: 2, borderColor: '#D1C4E9', borderBottomWidth: 8, borderBottomColor: '#7C4DFF',
+    shadowColor: '#311B92', shadowOpacity: 0.3, shadowRadius: 10, elevation: 7,
   },
-  homeTileEmoji: { fontSize: 40 },
-  homeTileNome: { fontSize: 20, fontWeight: '900', color: '#263238', marginTop: 4, textAlign: 'center' },
-  sezioneTitoloHome: { fontSize: 24, fontWeight: '900', color: '#6A1B9A', marginTop: 14, marginBottom: 12, paddingHorizontal: 4, },
+  homeTileIcon: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#FFCA28',
+  },
+  homeTileEmoji: { fontSize: 36 },
+  homeTileNome: { fontSize: 19, fontWeight: '900', color: '#263238', marginTop: 8, textAlign: 'center' },
+  homeTileNomeVivo: { color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 3 },
+  homeTileSottoVivo: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', textAlign: 'center', marginTop: 3 },
+  homeTilePlay: {
+    marginTop: 9, backgroundColor: '#FFFFFF', borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 5, borderBottomWidth: 3, borderBottomColor: 'rgba(0,0,0,0.3)',
+  },
+  homeTilePlayText: { fontSize: 14, fontWeight: '900', color: '#311B92' },
+  sezioneTitoloHome: { fontSize: 22, fontWeight: '900', color: '#311B92', marginTop: 16, marginBottom: 10, paddingHorizontal: 4, },
   // Preferiti giochi
   favRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 4 },
   favStar: { fontSize: 28 },
@@ -12700,11 +12723,11 @@ const styles = StyleSheet.create({
   modalitaEmoji: { fontSize:54, textAlign:'center' },
   modalitaNome: { color:'#FFFFFF', fontSize:21, fontWeight:'900', textAlign:'center', marginTop:6 },
   modalitaSub: { color:'#FFFFFF', fontSize:14, fontWeight:'800', textAlign:'center', marginTop:4 },
-  filtroRow: { flexDirection:'row', gap:12, marginBottom:6 },
-  filtroBtn: { flex:1, minHeight:76, borderRadius:22, padding:14, alignItems:'center', justifyContent:'center', backgroundColor:'#FFFFFF', borderWidth:3, borderColor:'#D1C4E9' },
-  filtroBtnAttivo: { backgroundColor:'#6A1B9A', borderColor:'#FFCA28' },
-  filtroNome: { fontSize:21, fontWeight:'900', color:'#311B92', textAlign:'center' },
-  filtroSotto: { fontSize:13, fontWeight:'800', color:'#78909C', textAlign:'center', marginTop:2 },
+  filtroRow: { flexDirection:'row', gap:8, marginBottom:8, backgroundColor:'#2A0A5E', borderRadius:26, padding:7, borderWidth:2, borderColor:'#7C4DFF' },
+  filtroBtn: { flex:1, minHeight:68, borderRadius:20, padding:12, alignItems:'center', justifyContent:'center', backgroundColor:'rgba(255,255,255,0.12)', borderWidth:2, borderColor:'transparent' },
+  filtroBtnAttivo: { backgroundColor:'#FF2E88', borderColor:'#FFCA28', borderBottomWidth:5, borderBottomColor:'#AD1457' },
+  filtroNome: { fontSize:20, fontWeight:'900', color:'#FFFFFF', textAlign:'center' },
+  filtroSotto: { fontSize:12, fontWeight:'800', color:'#D1C4E9', textAlign:'center', marginTop:2 },
   filtroNomeAttivo: { color:'#FFFFFF' },
   partitaBar: { backgroundColor:'#311B92', borderRadius:20, padding:14, marginBottom:14, borderWidth:3, borderColor:'#FFCA28' },
   partitaBarText: { color:'#FFFFFF', fontSize:16, fontWeight:'900', textAlign:'center', marginBottom:8 },
